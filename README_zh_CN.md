@@ -93,6 +93,7 @@ itemMatchers = [
 
 ```text
 /cobblemoncinematics test battle_intro
+/cobblemoncinematics test wild
 /cobblemoncinematics test badge
 /cobblemoncinematics test mega
 /cobblemoncinematics test dynamax
@@ -101,7 +102,7 @@ itemMatchers = [
 /cobblemoncinematics test all
 ```
 
-四种特殊机制命令都支持可选的宝可梦物种 ID，例如 `/cobblemoncinematics test mega cobblemon:charizard`。训练师开场使用本地玩家作为测试训练师，徽章测试使用临时下界之星，特殊机制测试会渲染指定的仅客户端宝可梦（默认皮卡丘）。显式测试命令会绕过功能开关，也不要求安装 Mega Showdown，因为它们只测试本模组自身的演出层；真实战斗中的自动触发仍仅在安装 Mega Showdown 后可用，并遵守各自的配置项。`all` 会依次播放全部测试过场。
+训练师开场、野生遭遇和特殊机制命令支持可选的宝可梦物种 ID。默认演示路卡利欧对阵本地训练师、野生超梦、超级路卡利欧、超极巨耿鬼、皮卡丘和一般属性太晶伊布。用 `/cobblemoncinematics test dynamax cobblemon:gengar` 对比普通极巨化。徽章测试使用临时下界之星，`all` 依次播放七段。测试命令绕过功能开关，Mega Showdown 提供变身模型并启用对应的真实战斗触发。
 
 ## 构建
 

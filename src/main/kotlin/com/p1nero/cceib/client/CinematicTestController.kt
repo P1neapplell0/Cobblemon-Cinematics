@@ -9,6 +9,7 @@ import java.util.ArrayDeque
 object CinematicTestController {
     enum class Kind {
         BATTLE_INTRO,
+        WILD,
         BADGE,
         MEGA,
         DYNAMAX,
@@ -77,7 +78,8 @@ object CinematicTestController {
     }
 
     private fun start(request: Request): Boolean = when (request.kind) {
-        Kind.BATTLE_INTRO -> BattleIntroController.debugStandalone()
+        Kind.BATTLE_INTRO -> BattleIntroController.debugStandalone(pokemonId = request.pokemonId)
+        Kind.WILD -> BattleIntroController.debugStandalone(wild = true, pokemonId = request.pokemonId)
         Kind.BADGE -> BadgeCinematicManager.debugPlay()
         Kind.MEGA -> MegaShowdownCompat.debugPlay("mega", request.pokemonId)
         Kind.DYNAMAX -> MegaShowdownCompat.debugPlay("dynamax", request.pokemonId)
@@ -88,7 +90,7 @@ object CinematicTestController {
     private data class Request(val kind: Kind, val pokemonId: String?)
 
     private fun isPlaying(kind: Kind): Boolean = when (kind) {
-        Kind.BATTLE_INTRO -> BattleIntroController.isPlaying()
+        Kind.BATTLE_INTRO, Kind.WILD -> BattleIntroController.isPlaying()
         Kind.BADGE -> BadgeCinematicManager.isPlaying()
         Kind.MEGA,
         Kind.DYNAMAX,

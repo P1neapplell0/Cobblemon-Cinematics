@@ -1,11 +1,15 @@
 package com.p1nero.cceib.client.battle
 
 import com.cobblemon.mod.common.client.CobblemonClient
+import com.cobblemon.mod.common.CobblemonEntities
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.client.entity.PokemonClientDelegate
 import com.cobblemon.mod.common.client.battle.ClientBattle
 import com.cobblemon.mod.common.client.battle.ClientBattleActor
 import com.cobblemon.mod.common.client.gui.battle.BattleGUI
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.pokemon.Pokemon
 import com.p1nero.cceib.client.CinematicTestScreen
 import com.p1nero.cceib.client.audio.CinematicSoundPlayer
 import com.p1nero.cceib.client.render.CinematicEffects
@@ -18,7 +22,6 @@ import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.util.Mth
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
@@ -52,17 +55,29 @@ object BattleIntroController {
         return beginIntro(battle, force = true)
     }
 
-    fun debugStandalone(): Boolean {
+    fun debugStandalone(wild: Boolean = false, pokemonId: String? = null): Boolean {
         val player = Minecraft.getInstance().player ?: return false
-        val name = Component.literal("Test Trainer")
+        val level = Minecraft.getInstance().level ?: return false
+        val species = pokemonId?.let(ResourceLocation::tryParse)?.let(PokemonSpecies::getByIdentifier)
+            ?: PokemonSpecies.getByName(if (wild) "mewtwo" else "lucario")
+        val example = species?.let {
+            val pokemon = Pokemon().apply { this.species = it }
+            PokemonEntity(level, pokemon, CobblemonEntities.POKEMON).also { entity ->
+                (entity.delegate as? PokemonClientDelegate)?.initialize(entity)
+                entity.setPos(player.x, player.y, player.z)
+            }
+        }
+        if (wild && example == null) return false
+        val opponent = if (wild) example ?: return false else player
         active = Intro(
-            listOf(ParticipantPresentation(player.uuid, name, selectPalette(name.string))),
-            selectPalette(name.string),
+            listOf(ParticipantPresentation(opponent.uuid, opponent.name)),
             System.nanoTime(),
-            isWild = false,
+            isWild = wild,
+            debugOpponent = if (wild) opponent else null,
+            debugAlly = if (wild) null else example,
         )
         delayedSounds.clear()
-        playIntroAudio(isWild = false)
+        playIntroAudio(isWild = wild)
         return true
     }
 
@@ -80,9 +95,10 @@ object BattleIntroController {
 
         active = Intro(
             opponents,
-            selectPalette(opponents.joinToString("|") { it.name.string }),
             System.nanoTime(),
             isWild,
+            allyPokemonId = battle.sides.flatMap { it.actors }.firstOrNull { it.uuid == Minecraft.getInstance().player?.uuid }
+                ?.activePokemon?.firstNotNullOfOrNull { it.battlePokemon?.uuid },
         )
         delayedSounds.clear()
         playIntroAudio(isWild)
@@ -140,56 +156,27 @@ object BattleIntroController {
         val minecraft = Minecraft.getInstance()
         val width = graphics.guiWidth()
         val height = graphics.guiHeight()
-        val enter = ProceduralDraw.easeOutCubic((elapsed / 560.0f).coerceAtMost(1.0f))
-        val exit = ((DURATION_MS - elapsed) / 500.0f).coerceIn(0.0f, 1.0f)
+        val enter = ProceduralDraw.easeOutCubic(elapsed / 560f)
+        val exit = ((DURATION_MS - elapsed) / 500f).coerceIn(0f, 1f)
         val alpha = min(enter, exit)
-        val palette = intro.palette
-        val dividerY = height / 2
+        val scene = if (intro.isWild) CinematicEffects.Scene.WILD else CinematicEffects.Scene.VS
+        val titleAlpha = alpha * ProceduralDraw.easeOutCubic((elapsed - 240L) / 420f)
+        val count = intro.opponents.size
 
         graphics.pose().pushPose()
-        graphics.pose().translate(0.0f, 0.0f, 700.0f)
-        CinematicEffects.drawBattleBackdrop(
-            graphics,
-            width,
-            height,
-            elapsed,
-            alpha,
-            palette.primary,
-            palette.secondary,
-            palette.accent,
-        )
+        try {
+            graphics.pose().translate(0f, 0f, 700f)
+            CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
 
-        val bandEntrance = ProceduralDraw.easeOutCubic((elapsed / 420.0f).coerceAtMost(1.0f))
-        val bandWidth = (width * bandEntrance).roundToInt()
-        graphics.fill(0, dividerY - 4, bandWidth, dividerY + 4, ProceduralDraw.withAlpha(0xFFFFFFFF.toInt(), alpha * 0.88f))
-        graphics.fill(0, dividerY - 2, bandWidth, dividerY + 2, ProceduralDraw.withAlpha(palette.accent, alpha))
-        graphics.fill(
-            0,
-            dividerY - 36,
-            (width * 0.53f * bandEntrance).roundToInt(),
-            dividerY + 35,
-            ProceduralDraw.withAlpha(0xFF05070B.toInt(), alpha * 0.38f),
-        )
-
-        val textEntrance = ProceduralDraw.easeOutCubic(((elapsed - 120L) / 520.0f).coerceIn(0.0f, 1.0f))
-        val panelOffset = ((1.0f - textEntrance) * -width * 0.55f).toInt()
-        val textX = width / 4 + panelOffset
-        val trainerCount = intro.opponents.size
-        intro.opponents.forEachIndexed { index, presentation ->
-            val nameY = if (trainerCount == 1) dividerY - 17 else dividerY - 31 + index * 34
-            ProceduralDraw.drawCenteredScaledString(
-                graphics,
-                minecraft.font,
-                presentation.name,
-                textX,
-                nameY,
-                ProceduralDraw.withAlpha(presentation.palette.accent, alpha * textEntrance),
-                (width * 0.42f).roundToInt(),
-                if (trainerCount == 1) 1.54f else 1.18f,
-            )
-
-            findParticipantEntity(presentation.entityId, intro.isWild)?.let { opponent ->
+            val ally = if (intro.isWild) null else intro.debugAlly ?: findParticipantEntity(intro.allyPokemonId, true) ?: minecraft.player
+            ally?.let {
+                val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
+                renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
+                    (min(width, height) * 0.39f * exit).roundToInt(), 0f, elapsed, it, useTrainerPose = false)
+            }
+            intro.opponents.forEachIndexed { index, presentation ->
                 val localElapsed = elapsed - index * DOUBLE_INTRO_STAGGER_MS
+                val opponent = (intro.debugOpponent ?: findParticipantEntity(presentation.entityId, intro.isWild)) ?: return@forEachIndexed
                 if (!intro.isWild && opponent is NPCEntity && localElapsed >= 0L && !presentation.ballAnimationStarted) {
                     opponent.playAnimation(
                         NPCEntity.SEND_OUT_ANIMATION,
@@ -197,49 +184,48 @@ object BattleIntroController {
                     )
                     presentation.ballAnimationStarted = true
                 }
-
-                val trainerEntrance = ProceduralDraw.easeOutBack(((localElapsed - 80L) / 680.0f).coerceIn(0.0f, 1.0f))
-                val slide = ((1.0f - trainerEntrance) * width * 0.56f).roundToInt()
-                val poseBeat = if (localElapsed in 1_000L..1_800L) {
+                val entrance = ProceduralDraw.easeOutBack((localElapsed - 80L) / 680f)
+                val slide = ((1f - entrance) * width * 0.56f).roundToInt()
+                val poseBeat = if (!intro.isWild && localElapsed in 1_000L..1_800L) {
                     sin((localElapsed - 1_000L) / 800.0 * PI).toFloat()
-                } else {
-                    0.0f
+                } else 0f
+                val groupLeft = if (intro.isWild) width / 8 else width / 2
+                val groupRight = if (intro.isWild) width * 7 / 8 else width
+                val lane = (groupRight - groupLeft) / count
+                val modelLeft = groupLeft + index * lane
+                if (localElapsed >= 0L && exit > 0f) {
+                    val soloWild = intro.isWild && count == 1
+                    val offset = if (soloWild) 0 else slide
+                    val size = (if (count == 1) 0.47f else 0.34f) + poseBeat * 0.04f
+                    val reveal = if (soloWild) entrance else 1f
+                    renderParticipant(graphics, modelLeft + offset, modelLeft + lane + offset, (height * 0.94f).roundToInt(),
+                        (min(width, height) * size * exit * reveal).roundToInt(),
+                        poseBeat, localElapsed, opponent, useTrainerPose = !intro.isWild)
                 }
-                val modelLeft = if (trainerCount == 1) width / 2 else width / 2 + index * width / 4
-                val modelRight = if (trainerCount == 1) width else width / 2 + (index + 1) * width / 4
-                val modelCenter = (modelLeft + modelRight) / 2
-                CinematicEffects.drawExpandingRing(
-                    graphics,
-                    modelCenter,
-                    dividerY,
-                    (localElapsed - 180L) / 720.0f,
-                    if (trainerCount == 1) min(width, height) / 2 else min(width, height) / 3,
-                    presentation.palette.accent,
-                    alpha * 0.64f,
-                )
-                renderParticipant(
-                    graphics,
-                    modelLeft + slide,
-                    modelRight + slide,
-                    height,
-                    (min(width, height) * ((if (trainerCount == 1) 0.47f else 0.34f) + poseBeat * 0.04f)).roundToInt(),
-                    poseBeat,
-                    localElapsed,
-                    opponent,
-                    useTrainerPose = !intro.isWild,
-                )
             }
-        }
 
-        val flashAlpha = when {
-            elapsed < 420L && (elapsed / 50L).toInt() % 4 < 2 -> (1.0f - elapsed / 520.0f) * 0.9f
-            elapsed > DURATION_MS - 500L -> 1.0f - (DURATION_MS - elapsed) / 500.0f
-            else -> 0.0f
+            if (intro.isWild) {
+                val names = Component.empty()
+                intro.opponents.forEachIndexed { i, opponent ->
+                    if (i != 0) names.append(" / ")
+                    names.append(opponent.name)
+                }
+                CinematicEffects.title(graphics, 0.5f, 0.49f,
+                    Component.translatable("cinematic.cobblemoncinematics.wild_encounter", names), null, scene.accent, titleAlpha)
+            } else {
+                ally?.let { CinematicEffects.title(graphics, 0.23f, 0.36f, it.displayName ?: it.name, null, scene.accent, titleAlpha, 0.79f) }
+                val names = Component.empty()
+                intro.opponents.forEachIndexed { i, opponent ->
+                    if (i != 0) names.append(" / ")
+                    names.append(opponent.name)
+                }
+                CinematicEffects.title(graphics, 0.77f, 0.36f, names, null, scene.secondary, titleAlpha, 0.79f)
+                CinematicEffects.vsMark(graphics, elapsed, alpha)
+            }
+            CinematicEffects.transition(graphics, scene, elapsed, DURATION_MS, 830L, 2_040L)
+        } finally {
+            graphics.pose().popPose()
         }
-        if (flashAlpha > 0.0f) {
-            graphics.fill(0, 0, width, height, ProceduralDraw.withAlpha(0xFFFFFFFF.toInt(), flashAlpha))
-        }
-        graphics.pose().popPose()
     }
 
     private fun findOpponents(battle: ClientBattle): List<ClientBattleActor> {
@@ -267,7 +253,6 @@ object BattleIntroController {
                 ParticipantPresentation(
                     opponent.uuid,
                     opponentName,
-                    selectPalette(opponentName.string),
                 )
             }
             .take(MAX_RENDERED_TRAINERS)
@@ -284,7 +269,6 @@ object BattleIntroController {
                 ParticipantPresentation(
                     pokemon.uuid,
                     pokemonName.copy(),
-                    selectPalette(pokemonName.string),
                 )
             }
         if (activePokemon.isNotEmpty()) return activePokemon
@@ -299,7 +283,6 @@ object BattleIntroController {
                 ParticipantPresentation(
                     pokemon.uuid,
                     pokemonName.copy(),
-                    selectPalette(pokemonName.string),
                 )
             }
     }
@@ -308,7 +291,8 @@ object BattleIntroController {
         ?.entitiesForRendering()
         ?.firstOrNull { it.uuid == uuid && it is LivingEntity } as? LivingEntity
 
-    private fun findParticipantEntity(uuid: UUID, isWild: Boolean): LivingEntity? {
+    private fun findParticipantEntity(uuid: UUID?, isWild: Boolean): LivingEntity? {
+        if (uuid == null) return null
         if (!isWild) return findEntity(uuid)
         return Minecraft.getInstance().level
             ?.entitiesForRendering()
@@ -333,7 +317,7 @@ object BattleIntroController {
             availableWidth * 0.72f / participant.bbWidth.coerceAtLeast(0.35f),
             availableHeight * 0.72f / participant.bbHeight.coerceAtLeast(0.6f),
         ).roundToInt().coerceAtLeast(1)
-        val finalScale = min(modelScale, fittedScale)
+        val finalScale = min(modelScale, fittedScale).coerceAtLeast(1)
         val originalHand = participant.mainHandItem
         val originalAttackAnim = participant.attackAnim
         val originalOldAttackAnim = participant.oAttackAnim
@@ -361,16 +345,6 @@ object BattleIntroController {
                 participant.attackAnim = originalAttackAnim
                 participant.oAttackAnim = originalOldAttackAnim
             }
-        }
-    }
-
-    private fun selectPalette(name: String): Palette {
-        val normalized = name.lowercase()
-        return when {
-            BLUE_MARKERS.any(normalized::contains) -> Palette(0xFF145DA0.toInt(), 0xFF0C2D48.toInt(), 0xFFB8E3FF.toInt())
-            ORANGE_MARKERS.any(normalized::contains) -> Palette(0xFFD6532D.toInt(), 0xFF42210B.toInt(), 0xFFFFD166.toInt())
-            GREEN_MARKERS.any(normalized::contains) -> Palette(0xFF238B57.toInt(), 0xFF102F24.toInt(), 0xFFEAF4D3.toInt())
-            else -> DEFAULT_PALETTES[Mth.positiveModulo(name.hashCode(), DEFAULT_PALETTES.size)]
         }
     }
 
@@ -409,9 +383,11 @@ object BattleIntroController {
 
     private data class Intro(
         val opponents: List<ParticipantPresentation>,
-        val palette: Palette,
         val startTime: Long,
         val isWild: Boolean,
+        val allyPokemonId: UUID? = null,
+        val debugOpponent: LivingEntity? = null,
+        val debugAlly: PokemonEntity? = null,
     ) {
         fun elapsedMs(): Long = (System.nanoTime() - startTime) / 1_000_000L
     }
@@ -419,20 +395,9 @@ object BattleIntroController {
     private data class ParticipantPresentation(
         val entityId: UUID,
         val name: Component,
-        val palette: Palette,
         var ballAnimationStarted: Boolean = false,
     )
 
-    private data class Palette(val primary: Int, val secondary: Int, val accent: Int)
-
-    private val DEFAULT_PALETTES = listOf(
-        Palette(0xFFB9364B.toInt(), 0xFF17324D.toInt(), 0xFFFFD166.toInt()),
-        Palette(0xFF2D7D72.toInt(), 0xFF4A2031.toInt(), 0xFFF4F1DE.toInt()),
-        Palette(0xFFB75D25.toInt(), 0xFF1E4E59.toInt(), 0xFFFFFFFF.toInt()),
-    )
-    private val BLUE_MARKERS = listOf("water", "aqua", "swimmer", "sea")
-    private val ORANGE_MARKERS = listOf("fire", "magma", "flame")
-    private val GREEN_MARKERS = listOf("grass", "leaf", "bug")
     private val SOUND_MARKERS = listOf("pokeball", "poke_ball", "cry", "send", "spawn")
     private const val MAX_RENDERED_TRAINERS = 2
     private const val DOUBLE_INTRO_STAGGER_MS = 90L

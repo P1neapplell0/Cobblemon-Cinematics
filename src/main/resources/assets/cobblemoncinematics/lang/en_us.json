@@ -1,8 +1,10 @@
 {
   "cinematic.cobblemoncinematics.badge_obtained": "BADGE OBTAINED",
   "cinematic.cobblemoncinematics.dynamax": "DYNAMAX",
+  "cinematic.cobblemoncinematics.gigantamax": "GIGANTAMAX",
   "cinematic.cobblemoncinematics.mega_evolution": "MEGA EVOLUTION",
   "cinematic.cobblemoncinematics.terastalization": "TERASTALLIZATION",
+  "cinematic.cobblemoncinematics.wild_encounter": "A wild %s appeared!",
   "cinematic.cobblemoncinematics.z_move": "Z-POWER",
   "key.categories.cobblemoncinematics": "Cobblemon Cinematics",
   "key.cobblemoncinematics.toggle_battle_camera": "Toggle Battle Camera",

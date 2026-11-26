@@ -1,8 +1,10 @@
 {
   "cinematic.cobblemoncinematics.badge_obtained": "获得徽章",
   "cinematic.cobblemoncinematics.dynamax": "极巨化",
+  "cinematic.cobblemoncinematics.gigantamax": "超极巨化",
   "cinematic.cobblemoncinematics.mega_evolution": "超级进化",
   "cinematic.cobblemoncinematics.terastalization": "太晶化",
+  "cinematic.cobblemoncinematics.wild_encounter": "野生的%s出现了！",
   "cinematic.cobblemoncinematics.z_move": "Z力量",
   "key.categories.cobblemoncinematics": "Cobblemon Cinematics",
   "key.cobblemoncinematics.toggle_battle_camera": "切换战斗镜头",

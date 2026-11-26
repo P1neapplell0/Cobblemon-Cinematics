@@ -20,6 +20,7 @@ object ClientCinematicCommands {
                 .then(
                     literal<CommandSourceStack>("test")
                         .then(testCommand("battle_intro", CinematicTestController.Kind.BATTLE_INTRO))
+                        .then(testCommand("wild", CinematicTestController.Kind.WILD))
                         .then(testCommand("badge", CinematicTestController.Kind.BADGE))
                         .then(testCommand("mega", CinematicTestController.Kind.MEGA))
                         .then(testCommand("dynamax", CinematicTestController.Kind.DYNAMAX))
