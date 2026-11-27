@@ -462,13 +462,25 @@ object MegaShowdownCinematicManager {
     }
 
     private fun findTrainerEntity(presentation: Presentation): LivingEntity? {
-        presentation.trainerId?.let { trainerId ->
-            Minecraft.getInstance().level
+        val clientPlayer = Minecraft.getInstance().player
+        val trainerId = presentation.trainerId
+
+        // A realtime presentation supplies the authoritative trainer UUID. The local
+        // player is a valid substitute only for that exact UUID because battle screens
+        // may remove the player from entitiesForRendering(). Never replace a missing
+        // opponent/NPC with the local player: vanilla turn-based battles still need
+        // to show the opponent's trainer when its entity is available.
+        if (trainerId != null && trainerId != UUID(0L, 0L)) {
+            if (clientPlayer?.uuid == trainerId) return clientPlayer
+            return Minecraft.getInstance().level
                 ?.entitiesForRendering()
-                ?.firstOrNull { it.uuid == trainerId && it is LivingEntity }
-                ?.let { return it as LivingEntity }
+                ?.firstOrNull { it.uuid == trainerId && it is LivingEntity } as? LivingEntity
         }
-        return Minecraft.getInstance().player
+
+        // A missing/zero trainer UUID is the legacy presentation format. Preserve the
+        // original mod behaviour for that format instead of changing turn-based
+        // cinematics.
+        return clientPlayer
     }
 
     private fun findTrainerId(pokemonId: UUID?): UUID? {
