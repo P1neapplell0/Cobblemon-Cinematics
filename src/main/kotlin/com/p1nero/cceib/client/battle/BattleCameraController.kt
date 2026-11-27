@@ -13,7 +13,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
-import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
@@ -22,6 +21,7 @@ import net.neoforged.bus.api.EventPriority
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -32,8 +32,10 @@ import kotlin.math.tan
 object BattleCameraController {
     private const val SMOOTHING_RATE = 8.0
     private const val COLLISION_RELEASE_RATE = 5.0
+    private const val COLLISION_RELEASE_DELAY = 0.15
+    private const val CAMERA_RADIUS = 0.22
+    private const val WALL_MARGIN = 0.08f
     private const val ORBIT_SPEED_DEGREES = 9.0f
-    private const val CLIENT_TICK_SECONDS = 1.0 / 20.0
     private const val ENVIRONMENT_UPDATE_INTERVAL = 3
 
     private var enabledByKey = true
@@ -48,9 +50,11 @@ object BattleCameraController {
     private var previousCameraType: CameraType? = null
     private var trackingAvailable = false
     private var collisionDistance: Float? = null
-    private var frameDeltaSeconds = 1.0 / 60.0
+    private var collisionReleaseDelay = 0.0
+    private var rendered: CameraTransform? = null
     private var environmentChoice: EnvironmentChoice? = null
     private var environmentUpdateTicks = 0
+    private var clearBaseChecks = 0
 
     fun toggle() {
         enabledByKey = !enabledByKey
@@ -89,23 +93,17 @@ object BattleCameraController {
 
         ensureCinematicPerspective()
         updateBattleEntities()
-        updateOcclusion()
         phaseTicks++
         when (phase) {
             CameraPhase.ATTACKER -> if (phaseTicks >= 32) changePhase(CameraPhase.TARGET)
             CameraPhase.TARGET -> if (phaseTicks >= 32) changePhase(CameraPhase.ORBIT)
             CameraPhase.ORBIT -> Unit
         }
-        // With the world cut open the framing never has to move out of the way. Without it the shot
-        // is re-aimed at an angle that is not blocked, rather than being pulled back into the camera.
-        if (!ClientConfig.fadeOccludingBlocks.get()) {
-            if (trackingAvailable && (--environmentUpdateTicks <= 0 || environmentChoice?.phase != phase)) {
-                environmentChoice = selectEnvironmentChoice()
-                environmentUpdateTicks = ENVIRONMENT_UPDATE_INTERVAL
-            }
-        } else {
-            environmentChoice = null
+        if (trackingAvailable && --environmentUpdateTicks <= 0) {
+            environmentChoice = selectEnvironmentChoice()
+            environmentUpdateTicks = ENVIRONMENT_UPDATE_INTERVAL
         }
+        updateOcclusion()
     }
 
     @SubscribeEvent
@@ -185,7 +183,6 @@ object BattleCameraController {
         } else {
             ((now - lastFrameNanos) / 1_000_000_000.0).coerceIn(0.0, 0.1)
         }
-        frameDeltaSeconds = deltaSeconds
         lastFrameNanos = now
 
         if (current == null) {
@@ -197,24 +194,39 @@ object BattleCameraController {
 
         val previous = current ?: CameraTransform(fallbackPivot, fallbackYaw, fallbackPitch, 0.0f)
         val blend = (1.0 - exp(-SMOOTHING_RATE * deltaSeconds)).toFloat().coerceIn(0.0f, 1.0f)
-        current = CameraTransform(
+        val next = CameraTransform(
             previous.pivot.lerp(desired.pivot, blend.toDouble()),
             Mth.rotLerp(blend, previous.yaw, desired.yaw),
             Mth.lerp(blend, previous.pitch, desired.pitch),
             Mth.lerp(blend, previous.distance, desired.distance),
         )
-        return current
+        current = next
+        val safeDistance = cameraClearance(next.pivot, next.yaw, next.pitch, next.distance)
+        if (pivotInsideBlock(next)) {
+            // A midpoint between opponents or an interpolated pivot can itself be inside a wall.
+            // Shortening the boom cannot fix that: use the destination shot or leave vanilla in control.
+            val destinationDistance = cameraClearance(desired.pivot, desired.yaw, desired.pitch, desired.distance)
+            collisionDistance = null
+            collisionReleaseDelay = 0.0
+            if (pivotInsideBlock(desired)) {
+                rendered = null
+                return null
+            }
+            current = desired
+            return desired.copy(distance = resolveCollisionDistance(desired.distance, destinationDistance, deltaSeconds))
+                .also { rendered = it }
+        }
+        return next.copy(distance = resolveCollisionDistance(next.distance, safeDistance, deltaSeconds)).also {
+            rendered = it
+        }
     }
 
-    /** Applies the clear-angle shot when the world is not being cut open. */
     private fun desiredTransform(partialTick: Float): CameraTransform? {
         val base = baseTransform(partialTick) ?: return null
-        if (ClientConfig.fadeOccludingBlocks.get()) return base
         val environment = environmentChoice?.takeIf { it.phase == phase } ?: return base
         return base.copy(
             yaw = base.yaw + environment.yawOffset,
             pitch = (base.pitch + environment.pitchOffset).coerceIn(-12.0f, 42.0f),
-            distance = min(base.distance, environment.safeDistance),
         )
     }
 
@@ -279,131 +291,103 @@ object BattleCameraController {
         return sum.scale(1.0 / entities.size.coerceAtLeast(1))
     }
 
-    /**
-     * Picks the shot angle that keeps the subject in view with as much clearance behind the camera
-     * as possible, the way this mod framed shots before the world could be cut open. This is the
-     * fallback used when block fading is disabled, so the camera steps aside instead of being
-     * pulled back into the wall.
-     */
     private fun selectEnvironmentChoice(): EnvironmentChoice? {
         val base = baseTransform(1.0f) ?: return null
-        val subjects = when (phase) {
-            CameraPhase.ORBIT -> activeEntities.map { cameraFocus(it, 1.0f) }
-            CameraPhase.ATTACKER, CameraPhase.TARGET -> listOfNotNull(attackerFocus(1.0f), targetFocus(1.0f))
-        }
+        val subjects = trackedEntities().map(::sightFocus)
         if (subjects.isEmpty()) return null
-        val previousChoice = environmentChoice?.takeIf { it.phase == phase }
-        val yawOffsets = when (phase) {
-            CameraPhase.ORBIT -> floatArrayOf(0.0f, -35.0f, 35.0f, -70.0f, 70.0f, -140.0f, 140.0f)
-            CameraPhase.ATTACKER, CameraPhase.TARGET -> floatArrayOf(0.0f, -28.0f, 28.0f, -56.0f, 56.0f)
+        val neutral = EnvironmentChoice(phase, 0.0f, 0.0f)
+        val previous = environmentChoice?.takeIf { it.phase == phase } ?: neutral
+        fun evaluate(choice: EnvironmentChoice): EnvironmentCandidate {
+            val yaw = base.yaw + choice.yawOffset
+            val pitch = (base.pitch + choice.pitchOffset).coerceIn(-12.0f, 42.0f)
+            val distance = cameraClearance(base.pivot, yaw, pitch, base.distance)
+            val position = cameraPosition(base.pivot, yaw, pitch, distance)
+            val visible = subjects.count { sightBlocker(position, it) == null }
+            return EnvironmentCandidate(choice, distance, visible)
         }
-        val pitchOffsets = floatArrayOf(0.0f, -8.0f, 8.0f)
-        val candidates = yawOffsets.flatMap { yawOffset ->
-            pitchOffsets.map { pitchOffset ->
-                val pitch = (base.pitch + pitchOffset).coerceIn(-12.0f, 42.0f)
-                EnvironmentCandidate(yawOffset, pitchOffset, cameraClearance(base.pivot, base.yaw + yawOffset, pitch, base.distance))
+        val original = evaluate(neutral)
+        if (original.clearance >= base.distance - 0.05f && original.visible == subjects.size) {
+            return if (previous == neutral || ++clearBaseChecks >= 3) null else previous
+        }
+        clearBaseChecks = 0
+        fun score(candidate: EnvironmentCandidate): Float =
+            candidate.clearance / base.distance * 4.0f + candidate.visible.toFloat() / subjects.size * 3.0f -
+                abs(candidate.choice.yawOffset) / 72.0f - abs(candidate.choice.pitchOffset) / 36.0f
+
+        var best = if (previous == neutral) original else evaluate(previous)
+        for (yaw in YAW_OFFSETS) {
+            for (pitch in PITCH_OFFSETS) {
+                val choice = EnvironmentChoice(phase, yaw, pitch)
+                if (choice == previous) continue
+                val candidate = if (choice == neutral) original else evaluate(choice)
+                if (score(candidate) > score(best) + if (best.choice == previous) 0.30f else 0.0f) {
+                    best = candidate
+                }
             }
         }
-        return candidates
-            .sortedByDescending { candidate ->
-                candidate.clearance / base.distance -
-                    kotlin.math.abs(candidate.yawOffset) / 720.0f -
-                    kotlin.math.abs(candidate.pitchOffset) / 160.0f
-            }
-            .take(5)
-            .maxByOrNull { candidate ->
-                val distance = min(base.distance, (candidate.clearance - 0.18f).coerceAtLeast(0.6f))
-                val position = cameraPosition(
-                    base.pivot,
-                    base.yaw + candidate.yawOffset,
-                    (base.pitch + candidate.pitchOffset).coerceIn(-12.0f, 42.0f),
-                    distance,
-                )
-                val visibleSubjects = subjects.count { hasLineOfSight(position, it) }
-                val stabilityBonus = if (
-                    previousChoice != null &&
-                    kotlin.math.abs(previousChoice.yawOffset - candidate.yawOffset) < 1.0f &&
-                    kotlin.math.abs(previousChoice.pitchOffset - candidate.pitchOffset) < 1.0f
-                ) 0.3f else 0.0f
-                candidate.clearance / base.distance * 4.0f +
-                    visibleSubjects * 2.0f -
-                    kotlin.math.abs(candidate.yawOffset) / 180.0f -
-                    kotlin.math.abs(candidate.pitchOffset) / 48.0f +
-                    stabilityBonus
-            }
-            ?.let { candidate ->
-                EnvironmentChoice(
-                    phase,
-                    candidate.yawOffset,
-                    candidate.pitchOffset,
-                    min(base.distance, (candidate.clearance - 0.18f).coerceAtLeast(0.6f)),
-                )
-            }
+        return best.choice.takeUnless { it == neutral }
     }
 
     private fun cameraClearance(pivot: Vec3, yaw: Float, pitch: Float, desiredDistance: Float): Float {
-        val position = cameraPosition(pivot, yaw, pitch, desiredDistance)
-        val hit = clip(pivot, position)
-        return if (hit.type == HitResult.Type.MISS) desiredDistance else pivot.distanceTo(hit.location).toFloat()
+        if (desiredDistance <= 0.0f) return 0.0f
+        val forward = Vec3.directionFromRotation(pitch, yaw)
+        val right = forward.cross(Vec3(0.0, 1.0, 0.0)).normalize().scale(CAMERA_RADIUS)
+        val up = right.normalize().cross(forward).scale(CAMERA_RADIUS)
+        val position = pivot.subtract(forward.scale(desiredDistance.toDouble()))
+        var distance = desiredDistance
+        // Probe the center and the near-plane footprint, not just a ray through the lens.
+        for (x in -1..1) {
+            for (y in -1..1) {
+                val offset = right.scale(x.toDouble()).add(up.scale(y.toDouble()))
+                val from = pivot.add(offset)
+                val hit = clip(from, position.add(offset), ClipContext.Block.COLLIDER)
+                if (hit.type != HitResult.Type.MISS) {
+                    distance = min(distance, (from.distanceTo(hit.location).toFloat() - WALL_MARGIN).coerceAtLeast(0.0f))
+                }
+            }
+        }
+        return distance
     }
 
-    private fun hasLineOfSight(cameraPosition: Vec3, subject: Vec3): Boolean {
-        val hit = clip(cameraPosition, subject)
-        return hit.type == HitResult.Type.MISS || hit.location.distanceTo(subject) < 0.35
+    private fun pivotInsideBlock(transform: CameraTransform): Boolean {
+        val pivot = transform.pivot
+        val end = cameraPosition(pivot, transform.yaw, transform.pitch, 0.01f)
+        return clip(pivot, end, ClipContext.Block.COLLIDER).isInside
     }
 
-    private fun clip(from: Vec3, to: Vec3): BlockHitResult {
+    private fun sightBlocker(cameraPosition: Vec3, subject: Vec3): BlockPos? {
+        val hit = clip(cameraPosition, subject, ClipContext.Block.VISUAL)
+        return hit.blockPos.takeIf { hit.type != HitResult.Type.MISS && hit.location.distanceTo(subject) >= 0.35 }
+    }
+
+    private fun clip(from: Vec3, to: Vec3, shape: ClipContext.Block): BlockHitResult {
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level
         val source = minecraft.cameraEntity ?: minecraft.player
         if (level == null || source == null) {
             return BlockHitResult.miss(to, Direction.UP, BlockPos.containing(to))
         }
-        return level.clip(ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, source))
+        return level.clip(ClipContext(from, to, shape, ClipContext.Fluid.NONE, source))
     }
 
-    /** Fades the blocks between the rendered camera and everything the shot has to show. */
     private fun updateOcclusion() {
-        val transform = current
-        if (transform == null) {
-            CameraOcclusionFader.tick(null, emptyList(), CLIENT_TICK_SECONDS)
+        val transform = rendered
+        if (transform == null || !ClientConfig.fadeOccludingBlocks.get()) {
+            CameraOcclusionFader.clear()
             return
         }
         val camera = cameraPosition(transform.pivot, transform.yaw, transform.pitch, transform.distance)
-        CameraOcclusionFader.tick(camera, occlusionSubjects(), CLIENT_TICK_SECONDS)
-    }
-
-    /**
-     * Everything the shot has to keep visible: the framed Pokemon plus every trainer in the battle.
-     * A Pokemon standing inside a house needs its own beam even when the camera is out in the open
-     * behind another one.
-     */
-    private fun occlusionSubjects(): List<CameraOcclusionFader.Subject> {
-        val level = Minecraft.getInstance().level ?: return emptyList()
-        val entities = ArrayList<Entity>()
-        for (entity in trackedEntities()) {
-            entities += entity
+        val floorMargin = ClientConfig.occlusionFloorMargin.get()
+        val blockers = trackedEntities().mapNotNull { entity ->
+            sightBlocker(camera, sightFocus(entity))?.takeIf { it.y + 1.0 > entity.y + floorMargin }
         }
-        val battle = CobblemonClient.battle
-        if (battle != null) {
-            val rendered = level.entitiesForRendering().toList()
-            for (actor in battle.sides.flatMap { side -> side.actors }) {
-                if (entities.any { it.uuid == actor.uuid }) continue
-                val entity = rendered.firstOrNull { it.uuid == actor.uuid } ?: continue
-                entities += entity
-            }
-        }
-        return entities.map { entity ->
-            CameraOcclusionFader.Subject(
-                entity.position().add(0.0, max(0.8, entity.bbHeight * 0.6), 0.0),
-                entity.y,
-            )
-        }
+        CameraOcclusionFader.tick(blockers)
     }
 
     private fun trackedEntities(): List<PokemonEntity> = when (phase) {
         CameraPhase.ORBIT -> activeEntities
-        CameraPhase.ATTACKER, CameraPhase.TARGET -> listOfNotNull(attackerEntity, targetEntity)
+        CameraPhase.ATTACKER -> listOfNotNull(attackerEntity)
+        CameraPhase.TARGET -> listOfNotNull(targetEntity)
     }
 
     private fun cameraPosition(pivot: Vec3, yaw: Float, pitch: Float, distance: Float): Vec3 =
@@ -466,6 +450,8 @@ object BattleCameraController {
     private fun cameraFocus(entity: PokemonEntity, partialTick: Float): Vec3 =
         entity.getPosition(partialTick).add(0.0, max(0.8, entity.bbHeight * 0.55), 0.0)
 
+    private fun sightFocus(entity: PokemonEntity): Vec3 = entity.position().add(0.0, entity.bbHeight * 0.65, 0.0)
+
     private fun lookYaw(from: Vec3, to: Vec3): Float =
         (Mth.atan2(to.z - from.z, to.x - from.x) * Mth.RAD_TO_DEG).toFloat() - 90.0f
 
@@ -483,6 +469,7 @@ object BattleCameraController {
         phase = next
         phaseTicks = 0
         environmentUpdateTicks = 0
+        clearBaseChecks = 0
     }
 
     private fun ensureCinematicPerspective() {
@@ -505,9 +492,12 @@ object BattleCameraController {
         activeEntities = emptyList()
         trackingAvailable = false
         current = null
+        rendered = null
         collisionDistance = null
+        collisionReleaseDelay = 0.0
         environmentChoice = null
         environmentUpdateTicks = 0
+        clearBaseChecks = 0
         CameraOcclusionFader.clear()
         orbitYaw = 0.0f
         lastFrameNanos = 0L
@@ -521,24 +511,26 @@ object BattleCameraController {
     }
 
     @JvmStatic
-    fun currentTransform(): CameraTransform? = current.takeIf { isBattleCameraActive() && trackingAvailable }
+    fun currentTransform(): CameraTransform? = rendered.takeIf { isBattleCameraActive() && trackingAvailable }
 
-    /**
-     * Wall collision used when block fading is turned off: the boom snaps in when a wall appears and
-     * eases back out as it clears, so the camera never clips through and never lurches.
-     */
-    @JvmStatic
-    fun resolveCollisionDistance(safeDistance: Float): Float {
-        val previous = collisionDistance
+    private fun resolveCollisionDistance(desiredDistance: Float, safeDistance: Float, deltaSeconds: Double): Float {
+        val previous = collisionDistance ?: desiredDistance
         val resolved = when {
-            previous == null || safeDistance <= previous -> safeDistance
+            safeDistance <= previous -> {
+                if (safeDistance < desiredDistance) collisionReleaseDelay = COLLISION_RELEASE_DELAY
+                safeDistance
+            }
+            collisionReleaseDelay > 0.0 -> {
+                collisionReleaseDelay -= deltaSeconds
+                previous
+            }
             else -> {
-                val blend = (1.0 - exp(-COLLISION_RELEASE_RATE * frameDeltaSeconds)).toFloat()
+                val blend = (1.0 - exp(-COLLISION_RELEASE_RATE * deltaSeconds)).toFloat()
                 Mth.lerp(blend, previous, safeDistance)
             }
         }
-        collisionDistance = resolved
-        return resolved.coerceAtMost(safeDistance)
+        collisionDistance = resolved.takeUnless { it >= desiredDistance - 0.01f && safeDistance >= desiredDistance }
+        return collisionDistance ?: safeDistance
     }
 
     data class CameraTransform(
@@ -549,17 +541,19 @@ object BattleCameraController {
     )
 
     private data class EnvironmentCandidate(
-        val yawOffset: Float,
-        val pitchOffset: Float,
+        val choice: EnvironmentChoice,
         val clearance: Float,
+        val visible: Int,
     )
 
     private data class EnvironmentChoice(
         val phase: CameraPhase,
         val yawOffset: Float,
         val pitchOffset: Float,
-        val safeDistance: Float,
     )
+
+    private val YAW_OFFSETS = floatArrayOf(0.0f, -18.0f, 18.0f, -40.0f, 40.0f, -65.0f, 65.0f)
+    private val PITCH_OFFSETS = floatArrayOf(0.0f, -12.0f, 12.0f)
 
     private enum class CameraPhase {
         ORBIT,

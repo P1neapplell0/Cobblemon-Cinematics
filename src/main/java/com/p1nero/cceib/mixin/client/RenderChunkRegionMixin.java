@@ -25,11 +25,6 @@ public class RenderChunkRegionMixin {
             return;
         }
         if (CameraOcclusionFader.isMeshing(pos)) {
-            // Fully transparent: leave it out of the mesh altogether, so it cannot write depth and
-            // hide whatever is drawn behind it later.
-            if (CameraOcclusionFader.isMeshingInvisible()) {
-                callback.setReturnValue(Blocks.AIR.defaultBlockState());
-            }
             return;
         }
         // A neighbour lookup: report a faded block as air so an unfaded neighbour emits the faces

@@ -10,6 +10,8 @@ import com.cobblemon.mod.common.client.gui.battle.BattleGUI
 import com.cobblemon.mod.common.entity.npc.NPCEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
+import com.cobblemon.mod.common.client.render.models.blockbench.animation.ActiveAnimation
+import com.cobblemon.mod.common.client.render.models.blockbench.animation.PrimaryAnimation
 import com.p1nero.cceib.client.CinematicTestScreen
 import com.p1nero.cceib.client.audio.CinematicSoundPlayer
 import com.p1nero.cceib.client.render.CinematicEffects
@@ -37,6 +39,7 @@ import kotlin.math.sin
 
 object BattleIntroController {
     private const val DURATION_MS = 2_500L
+    private const val PLAYER_POKEMON_CRY_START_MS = 1_280L
     private val delayedSounds = mutableListOf<SoundInstance>()
     private var active: Intro? = null
     private var lastBattleId: UUID? = null
@@ -97,7 +100,7 @@ object BattleIntroController {
             opponents,
             System.nanoTime(),
             isWild,
-            allyPokemonId = battle.sides.flatMap { it.actors }.firstOrNull { it.uuid == Minecraft.getInstance().player?.uuid }
+            playerPokemonId = battle.sides.flatMap { it.actors }.firstOrNull { it.uuid == Minecraft.getInstance().player?.uuid }
                 ?.activePokemon?.firstNotNullOfOrNull { it.battlePokemon?.uuid },
         )
         delayedSounds.clear()
@@ -146,7 +149,9 @@ object BattleIntroController {
             !ClientConfig.delayBattleIntroSounds.get()
         ) return
         val path = event.originalSound.location.path.lowercase()
-        if (SOUND_MARKERS.any(path::contains)) {
+        // The intro owns the cry cue. Let that sound play at its animation keyframe instead
+        // of moving it into delayedSounds and playing it after the 2.5 s presentation ends.
+        if (SOUND_MARKERS.any(path::contains) && !path.contains("cry")) {
             delayedSounds += event.originalSound
             event.sound = null
         }
@@ -168,7 +173,9 @@ object BattleIntroController {
             graphics.pose().translate(0f, 0f, 700f)
             CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
 
-            val ally = if (intro.isWild) null else intro.debugAlly ?: findParticipantEntity(intro.allyPokemonId, true) ?: minecraft.player
+            // Trainer battles show the actual player on the left. The player's active Pokémon
+            // is used only for the synchronized cry cue below, not as the left-side opponent.
+            val ally = if (intro.isWild) null else minecraft.player
             ally?.let {
                 val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
                 renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
@@ -204,6 +211,10 @@ object BattleIntroController {
                 }
             }
 
+            if (!intro.isWild) {
+                tickPlayerPokemonCry(intro, elapsed)
+            }
+
             if (intro.isWild) {
                 val names = Component.empty()
                 intro.opponents.forEachIndexed { i, opponent ->
@@ -226,6 +237,21 @@ object BattleIntroController {
         } finally {
             graphics.pose().popPose()
         }
+    }
+
+    private fun tickPlayerPokemonCry(intro: Intro, elapsed: Long) {
+        if (elapsed < PLAYER_POKEMON_CRY_START_MS || intro.playerPokemonCryStarted) return
+        val pokemon = findParticipantEntity(intro.playerPokemonId, true) as? PokemonEntity ?: return
+        val delegate = pokemon.delegate as? PokemonClientDelegate
+        val animation = delegate?.currentModel?.let {
+            runCatching { it.getAnimation(delegate, "cry", delegate.runtime) }.getOrNull()
+        }
+        when (animation) {
+            is PrimaryAnimation -> delegate?.addPrimaryAnimation(animation)
+            is ActiveAnimation -> delegate?.addActiveAnimation(animation) {}
+            null -> pokemon.cry()
+        }
+        intro.playerPokemonCryStarted = true
     }
 
     private fun findOpponents(battle: ClientBattle): List<ClientBattleActor> {
@@ -385,9 +411,10 @@ object BattleIntroController {
         val opponents: List<ParticipantPresentation>,
         val startTime: Long,
         val isWild: Boolean,
-        val allyPokemonId: UUID? = null,
+        val playerPokemonId: UUID? = null,
         val debugOpponent: LivingEntity? = null,
         val debugAlly: PokemonEntity? = null,
+        var playerPokemonCryStarted: Boolean = false,
     ) {
         fun elapsedMs(): Long = (System.nanoTime() - startTime) / 1_000_000L
     }

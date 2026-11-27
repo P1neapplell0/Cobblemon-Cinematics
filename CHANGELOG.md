@@ -8,6 +8,7 @@ All notable changes to Cobblemon Cinematics are documented here.
 - Updated the optional Mega Showdown development fixture to the build for Cobblemon 1.8.4.
 - Redesigned seven in-game cinematics with native animated backgrounds, including the red/blue trainer VS, wild encounter, badge award, Mega Evolution, Dynamax, Z-Power, and Terastallization.
 - Gimmick reveals follow synchronized Pokémon aspects. Forms without a dedicated cry animation can use their species cry. The in-game test sequence now includes wild encounters.
+- Reworked battle-camera occlusion: choose a clearer nearby angle, shorten the boom against walls, and ease back out after a delay. Replaced the wide fade cones with a limited, optional fade for persistent line-of-sight blockers. The old cone settings are no longer used.
 
 ## [1.3.1] - 2026-09-09
 
@@ -154,6 +155,7 @@ All notable changes to Cobblemon Cinematics are documented here.
 
 ### 1.4.0
 
+- 战斗镜头优先寻找更清晰的邻近机位，遇墙收近，脱离障碍后延迟并平滑拉远。大范围光锥改为可关闭的局部淡化，仅处理持续挡住宝可梦视线的少量方块。旧光锥参数不再使用。
 - 在 Minecraft 1.21.1 NeoForge 上支持 Cobblemon 1.7.3 和 1.8.x，开发依赖更新至 1.8.4。
 - 更新 Mega Showdown 联调依赖至对应版本。
 
