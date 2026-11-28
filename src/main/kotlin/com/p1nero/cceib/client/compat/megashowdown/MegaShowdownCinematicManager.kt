@@ -154,25 +154,48 @@ object MegaShowdownCinematicManager {
         val reveal = ProceduralDraw.easeOutBack((elapsed - POKEMON_REVEAL_START_MS) / POKEMON_REVEAL_MS.toFloat())
         val scene = presentation.type.scene
 
+        val resolvedPokemon = findPokemonEntity(presentation)
+        val isGigantamax = presentation.type == GimmickType.DYNAMAX && resolvedPokemon?.aspects?.contains("gmax") == true
+        val bannerStyle = when (scene) {
+            CinematicEffects.Scene.MEGA -> CinematicEffects.BannerStyle.MEGA
+            CinematicEffects.Scene.DYNAMAX -> CinematicEffects.BannerStyle.DYNAMAX
+            CinematicEffects.Scene.Z_MOVE -> CinematicEffects.BannerStyle.Z_MOVE
+            else -> CinematicEffects.BannerStyle.TERA
+        }
+
         graphics.pose().pushPose()
         try {
             graphics.pose().translate(0f, 0f, 880f)
-            CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
-            val pokemon = if (reveal > 0f) findPokemonEntity(presentation) else null
-            if (pokemon != null) {
-                renderPokemon(graphics, width, height, elapsed, reveal, exit, presentation.type, pokemon)
-                tickPokemonAnimation(presentation, elapsed)
-                updatePokemonAnimation(presentation, elapsed)
+            CinematicEffects.withImpactShake(graphics, scene, elapsed) {
+                CinematicEffects.backdrop(graphics, scene, elapsed, alpha, isGigantamax)
+                val pokemon = if (reveal > 0f) resolvedPokemon else null
+                if (pokemon != null) {
+                    renderPokemon(graphics, width, height, elapsed, reveal, exit, presentation.type, pokemon)
+                    tickPokemonAnimation(presentation, elapsed)
+                    updatePokemonAnimation(presentation, elapsed)
+                }
+                renderTrainer(graphics, width, height, elapsed, presentation)
+                updateTrainerAnimation(presentation, elapsed)
+                CinematicEffects.foreground(graphics, scene, elapsed, alpha, isGigantamax)
+                val captionAlpha = alpha * ProceduralDraw.easeOutCubic(
+                    ((elapsed - POKEMON_REVEAL_START_MS - 80L) / 340f).coerceIn(0f, 1f),
+                )
+                val titleKey = if (isGigantamax) {
+                    "cinematic.cobblemoncinematics.gigantamax"
+                } else presentation.type.translationKey
+                CinematicEffects.banner(
+                    graphics = graphics,
+                    style = bannerStyle,
+                    centerXNorm = 0.5f,
+                    widthNorm = 0.46f,
+                    title = presentation.pokemonName,
+                    subtitle = Component.translatable(titleKey),
+                    opacity = captionAlpha,
+                    elapsed = elapsed,
+                    centerYNorm = 0.871f,
+                    heightPx = 72f,
+                )
             }
-            renderTrainer(graphics, width, height, elapsed, presentation)
-            updateTrainerAnimation(presentation, elapsed)
-            if (scene == CinematicEffects.Scene.MEGA) CinematicEffects.megaForeground(graphics, elapsed, alpha)
-            val captionAlpha = alpha * ProceduralDraw.easeOutCubic((elapsed - 520L) / 520f)
-            val titleKey = if (presentation.type == GimmickType.DYNAMAX && pokemon?.aspects?.contains("gmax") == true) {
-                "cinematic.cobblemoncinematics.gigantamax"
-            } else presentation.type.translationKey
-            CinematicEffects.title(graphics, 0.5f, 0.49f, presentation.pokemonName,
-                Component.translatable(titleKey), scene.accent, captionAlpha)
             CinematicEffects.transition(graphics, scene, elapsed, DURATION_MS, POKEMON_REVEAL_START_MS, 5_040L)
         } finally {
             graphics.pose().popPose()

@@ -171,69 +171,116 @@ object BattleIntroController {
         graphics.pose().pushPose()
         try {
             graphics.pose().translate(0f, 0f, 700f)
-            CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
+            CinematicEffects.withImpactShake(graphics, scene, elapsed) {
+                CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
 
-            // Trainer battles show the actual player on the left. The player's active Pokémon
-            // is used only for the synchronized cry cue below, not as the left-side opponent.
-            val ally = if (intro.isWild) null else minecraft.player
-            ally?.let {
-                val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
-                renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
-                    (min(width, height) * 0.39f * exit).roundToInt(), 0f, elapsed, it, useTrainerPose = false)
-            }
-            intro.opponents.forEachIndexed { index, presentation ->
-                val localElapsed = elapsed - index * DOUBLE_INTRO_STAGGER_MS
-                val opponent = (intro.debugOpponent ?: findParticipantEntity(presentation.entityId, intro.isWild)) ?: return@forEachIndexed
-                if (!intro.isWild && opponent is NPCEntity && localElapsed >= 0L && !presentation.ballAnimationStarted) {
-                    opponent.playAnimation(
-                        NPCEntity.SEND_OUT_ANIMATION,
-                        listOf("v.actioning_pokemon_ball='cobblemon:poke_ball';"),
+                // Trainer battles show the actual player on the left. The player's active Pokémon
+                // is used only for the synchronized cry cue below, not as the left-side opponent.
+                val ally = if (intro.isWild) null else minecraft.player
+                ally?.let {
+                    val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
+                    renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
+                        (min(width, height) * 0.39f * exit).roundToInt(), 0f, elapsed, it, useTrainerPose = false)
+                }
+                intro.opponents.forEachIndexed { index, presentation ->
+                    val localElapsed = elapsed - index * DOUBLE_INTRO_STAGGER_MS
+                    val opponent = (intro.debugOpponent ?: findParticipantEntity(presentation.entityId, intro.isWild)) ?: return@forEachIndexed
+                    if (!intro.isWild && opponent is NPCEntity && localElapsed >= 0L && !presentation.ballAnimationStarted) {
+                        opponent.playAnimation(
+                            NPCEntity.SEND_OUT_ANIMATION,
+                            listOf("v.actioning_pokemon_ball='cobblemon:poke_ball';"),
+                        )
+                        presentation.ballAnimationStarted = true
+                    }
+                    val entrance = ProceduralDraw.easeOutBack((localElapsed - 80L) / 680f)
+                    val slide = ((1f - entrance) * width * 0.56f).roundToInt()
+                    val poseBeat = if (!intro.isWild && localElapsed in 1_000L..1_800L) {
+                        sin((localElapsed - 1_000L) / 800.0 * PI).toFloat()
+                    } else 0f
+                    val groupLeft = if (intro.isWild) width / 8 else width / 2
+                    val groupRight = if (intro.isWild) width * 7 / 8 else width
+                    val lane = (groupRight - groupLeft) / count
+                    val modelLeft = groupLeft + index * lane
+                    if (localElapsed >= 0L && exit > 0f) {
+                        val soloWild = intro.isWild && count == 1
+                        val offset = if (soloWild) 0 else slide
+                        val size = (if (count == 1) 0.47f else 0.34f) + poseBeat * 0.04f
+                        val reveal = if (soloWild) entrance else 1f
+                        renderParticipant(graphics, modelLeft + offset, modelLeft + lane + offset, (height * 0.94f).roundToInt(),
+                            (min(width, height) * size * exit * reveal).roundToInt(),
+                            poseBeat, localElapsed, opponent, useTrainerPose = !intro.isWild)
+                    }
+                }
+
+                if (!intro.isWild) {
+                    tickPlayerPokemonCry(intro, elapsed)
+                }
+
+                CinematicEffects.foreground(graphics, scene, elapsed, alpha)
+
+                if (intro.isWild) {
+                    val names = Component.empty()
+                    intro.opponents.forEachIndexed { i, opponent ->
+                        if (i != 0) names.append(" / ")
+                        names.append(opponent.name)
+                    }
+                    val wildBannerAlpha = alpha * ProceduralDraw.easeOutCubic(((elapsed - 820L) / 360f).coerceIn(0f, 1f))
+                    CinematicEffects.banner(
+                        graphics = graphics,
+                        style = CinematicEffects.BannerStyle.WILD,
+                        centerXNorm = 0.5f,
+                        widthNorm = 0.55f,
+                        title = Component.translatable("cinematic.cobblemoncinematics.wild_encounter", names),
+                        subtitle = null,
+                        opacity = wildBannerAlpha,
+                        elapsed = elapsed,
+                        centerYNorm = 0.871f,
+                        heightPx = 74f,
                     )
-                    presentation.ballAnimationStarted = true
-                }
-                val entrance = ProceduralDraw.easeOutBack((localElapsed - 80L) / 680f)
-                val slide = ((1f - entrance) * width * 0.56f).roundToInt()
-                val poseBeat = if (!intro.isWild && localElapsed in 1_000L..1_800L) {
-                    sin((localElapsed - 1_000L) / 800.0 * PI).toFloat()
-                } else 0f
-                val groupLeft = if (intro.isWild) width / 8 else width / 2
-                val groupRight = if (intro.isWild) width * 7 / 8 else width
-                val lane = (groupRight - groupLeft) / count
-                val modelLeft = groupLeft + index * lane
-                if (localElapsed >= 0L && exit > 0f) {
-                    val soloWild = intro.isWild && count == 1
-                    val offset = if (soloWild) 0 else slide
-                    val size = (if (count == 1) 0.47f else 0.34f) + poseBeat * 0.04f
-                    val reveal = if (soloWild) entrance else 1f
-                    renderParticipant(graphics, modelLeft + offset, modelLeft + lane + offset, (height * 0.94f).roundToInt(),
-                        (min(width, height) * size * exit * reveal).roundToInt(),
-                        poseBeat, localElapsed, opponent, useTrainerPose = !intro.isWild)
+                } else {
+                    CinematicEffects.vsMark(graphics, elapsed, alpha)
+                    val bannerSlide = (1f - ProceduralDraw.easeOutCubic(((elapsed - 300L) / 400f).coerceIn(0f, 1f))) * 0.05f
+                    ally?.let {
+                        CinematicEffects.banner(
+                            graphics = graphics,
+                            style = CinematicEffects.BannerStyle.VS_LEFT,
+                            centerXNorm = 0.221f - bannerSlide,
+                            widthNorm = 0.31f,
+                            title = it.displayName ?: it.name,
+                            subtitle = null,
+                            opacity = titleAlpha,
+                            elapsed = elapsed,
+                            centerYNorm = 0.871f,
+                            heightPx = 66f,
+                        )
+                    }
+                    val names = Component.empty()
+                    intro.opponents.forEachIndexed { i, opponent ->
+                        if (i != 0) names.append(" / ")
+                        names.append(opponent.name)
+                    }
+                    CinematicEffects.banner(
+                        graphics = graphics,
+                        style = CinematicEffects.BannerStyle.VS_RIGHT,
+                        centerXNorm = 0.779f + bannerSlide,
+                        widthNorm = 0.31f,
+                        title = names,
+                        subtitle = null,
+                        opacity = titleAlpha,
+                        elapsed = elapsed,
+                        centerYNorm = 0.871f,
+                        heightPx = 66f,
+                    )
                 }
             }
-
-            if (!intro.isWild) {
-                tickPlayerPokemonCry(intro, elapsed)
-            }
-
-            if (intro.isWild) {
-                val names = Component.empty()
-                intro.opponents.forEachIndexed { i, opponent ->
-                    if (i != 0) names.append(" / ")
-                    names.append(opponent.name)
-                }
-                CinematicEffects.title(graphics, 0.5f, 0.49f,
-                    Component.translatable("cinematic.cobblemoncinematics.wild_encounter", names), null, scene.accent, titleAlpha)
-            } else {
-                ally?.let { CinematicEffects.title(graphics, 0.23f, 0.36f, it.displayName ?: it.name, null, scene.accent, titleAlpha, 0.79f) }
-                val names = Component.empty()
-                intro.opponents.forEachIndexed { i, opponent ->
-                    if (i != 0) names.append(" / ")
-                    names.append(opponent.name)
-                }
-                CinematicEffects.title(graphics, 0.77f, 0.36f, names, null, scene.secondary, titleAlpha, 0.79f)
-                CinematicEffects.vsMark(graphics, elapsed, alpha)
-            }
-            CinematicEffects.transition(graphics, scene, elapsed, DURATION_MS, 830L, 2_040L)
+            CinematicEffects.transition(
+                graphics,
+                scene,
+                elapsed,
+                DURATION_MS,
+                if (intro.isWild) 850L else 830L,
+                if (intro.isWild) 2_060L else 2_040L,
+            )
         } finally {
             graphics.pose().popPose()
         }

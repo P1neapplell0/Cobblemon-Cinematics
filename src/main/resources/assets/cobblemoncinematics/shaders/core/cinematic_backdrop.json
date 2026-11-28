@@ -1,0 +1,13 @@
+{
+    "vertex": "cobblemoncinematics:cinematic_backdrop",
+    "fragment": "cobblemoncinematics:cinematic_backdrop",
+    "samplers": [],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "SceneId", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Time", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "Opacity", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "Extra", "type": "float", "count": 1, "values": [ 0.0 ] }
+    ]
+}

@@ -101,12 +101,26 @@ object BadgeCinematicManager {
         graphics.pose().pushPose()
         try {
             graphics.pose().translate(0f, 0f, 900f)
-            CinematicEffects.backdrop(graphics, scene, elapsed, visibility)
-            if (scale > 0f) drawBadgeItem(graphics, width / 2, (height * 0.46f).roundToInt(),
-                scale, visibility, reveal, elapsed, presentation.stack)
-            val textAlpha = visibility * ProceduralDraw.easeOutCubic((elapsed - 720L) / 520f)
-            CinematicEffects.title(graphics, 0.5f, 0.46f, presentation.name,
-                Component.translatable("cinematic.cobblemoncinematics.badge_obtained"), scene.accent, textAlpha)
+            CinematicEffects.withImpactShake(graphics, scene, elapsed) {
+                CinematicEffects.backdrop(graphics, scene, elapsed, visibility)
+                if (scale > 0f) drawBadgeItem(graphics, width / 2, (height * 0.46f).roundToInt(),
+                    scale, visibility, reveal, elapsed, presentation.stack)
+                CinematicEffects.foreground(graphics, scene, elapsed, visibility)
+                val textAlpha = visibility * ProceduralDraw.easeOutCubic(((elapsed - 650L) / 500f).coerceIn(0f, 1f))
+                val lift = (1f - ProceduralDraw.easeOutCubic(((elapsed - 650L) / 500f).coerceIn(0f, 1f))) * 0.032f
+                CinematicEffects.banner(
+                    graphics = graphics,
+                    style = CinematicEffects.BannerStyle.BADGE,
+                    centerXNorm = 0.5f,
+                    widthNorm = 0.47f,
+                    title = presentation.name,
+                    subtitle = Component.translatable("cinematic.cobblemoncinematics.badge_obtained"),
+                    opacity = textAlpha,
+                    elapsed = elapsed,
+                    centerYNorm = 0.838f + lift,
+                    heightPx = 76f,
+                )
+            }
             CinematicEffects.transition(graphics, scene, elapsed, DURATION_MS, 690L, 4_530L)
         } finally {
             graphics.pose().popPose()

@@ -19,6 +19,7 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import net.neoforged.bus.api.EventPriority
 import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.neoforge.client.event.RenderPlayerEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
 import kotlin.math.abs
@@ -35,7 +36,9 @@ object BattleCameraController {
     private const val COLLISION_RELEASE_DELAY = 0.15
     private const val CAMERA_RADIUS = 0.22
     private const val WALL_MARGIN = 0.08f
-    private const val ORBIT_SPEED_DEGREES = 9.0f
+    private const val SHOT_SWAY_DEGREES = 2.2f
+    private const val SHOT_SWAY_PITCH = 0.9f
+    private const val SHOT_PUSH_DISTANCE = 0.55f
     private const val ENVIRONMENT_UPDATE_INTERVAL = 3
 
     private var enabledByKey = true
@@ -83,6 +86,23 @@ object BattleCameraController {
     @SubscribeEvent
     fun onScreenClosing(event: ScreenEvent.Closing) {
         if (event.screen is BattleGUI) reset()
+    }
+
+    /**
+     * The battle shot is a staged battle-space camera, not the exploration third-person camera.
+     * Keep the local avatar out of the world render while it owns the shot; otherwise the avatar
+     * can sit directly between the lens and the active Pokemon. Dedicated VS/intro UI rendering
+     * is unaffected because it does not use the world player renderer.
+     */
+    @SubscribeEvent
+    fun onPlayerRender(event: RenderPlayerEvent.Pre) {
+        if (
+            event.entity == Minecraft.getInstance().player &&
+            isBattleCameraActive() &&
+            !BattleIntroController.isPlaying()
+        ) {
+            event.isCanceled = true
+        }
     }
 
     fun tick() {
@@ -189,7 +209,6 @@ object BattleCameraController {
             val attacker = attackerFocus(partialTick) ?: return null
             orbitYaw = Mth.wrapDegrees(lookYaw(attacker, targetFocus(partialTick) ?: attacker) - 45.0f)
         }
-        orbitYaw = Mth.wrapDegrees(orbitYaw + ORBIT_SPEED_DEGREES * deltaSeconds.toFloat())
         val desired = desiredTransform(partialTick) ?: return null
 
         val previous = current ?: CameraTransform(fallbackPivot, fallbackYaw, fallbackPitch, 0.0f)
@@ -234,31 +253,43 @@ object BattleCameraController {
         val attacker = attackerFocus(partialTick) ?: return null
         val target = targetFocus(partialTick) ?: return null
         val phaseTime = phaseTicks + partialTick
+        val phaseProgress = (phaseTime / 32.0f).coerceIn(0.0f, 1.0f)
+        val easedProgress = smoothStep(phaseProgress)
+        // A restrained breathing motion keeps the shot alive without making the player feel
+        // as if the camera is orbiting them. The frequency is deliberately slow and frame-rate
+        // independent, like a handheld dolly rather than a turntable.
+        val sway = kotlin.math.sin((phaseTime + 10.0f) * 0.055f) * SHOT_SWAY_DEGREES
+        val pitchSway = kotlin.math.sin((phaseTime + 4.0f) * 0.047f) * SHOT_SWAY_PITCH
         return when (phase) {
             CameraPhase.ORBIT -> {
                 val subjects = activeEntities.ifEmpty { listOfNotNull(attackerEntity, targetEntity) }
                 val pivot = averageFocus(subjects, partialTick)
+                val facing = lookYaw(attacker, target)
                 CameraTransform(
                     pivot,
-                    orbitYaw,
-                    16.0f,
+                    Mth.wrapDegrees(facing - 42.0f + sway.toFloat()),
+                    14.0f + pitchSway.toFloat(),
                     framingDistance(subjects, pivot, 4.5f, 24.0f),
                 )
             }
             CameraPhase.ATTACKER -> CameraTransform(
                 attacker,
-                lookYaw(attacker, target) - 32.0f + phaseTime * 0.35f,
-                8.0f,
-                framingDistance(listOfNotNull(attackerEntity), attacker, 2.75f, 16.0f),
+                Mth.rotLerp(easedProgress, lookYaw(attacker, target) - 48.0f, lookYaw(attacker, target) - 30.0f) + sway.toFloat(),
+                Mth.lerp(easedProgress, 10.0f, 7.0f) + pitchSway.toFloat(),
+                framingDistance(listOfNotNull(attackerEntity), attacker, 2.75f, 16.0f) -
+                    easedProgress * SHOT_PUSH_DISTANCE,
             )
             CameraPhase.TARGET -> CameraTransform(
                 target,
-                lookYaw(target, attacker) + 32.0f + phaseTime * 0.35f,
-                8.0f,
-                framingDistance(listOfNotNull(targetEntity), target, 2.75f, 16.0f),
+                Mth.rotLerp(easedProgress, lookYaw(target, attacker) + 48.0f, lookYaw(target, attacker) + 30.0f) + sway.toFloat(),
+                Mth.lerp(easedProgress, 10.0f, 7.0f) + pitchSway.toFloat(),
+                framingDistance(listOfNotNull(targetEntity), target, 2.75f, 16.0f) -
+                    easedProgress * SHOT_PUSH_DISTANCE,
             )
         }
     }
+
+    private fun smoothStep(value: Float): Float = value * value * (3.0f - 2.0f * value)
 
     private fun framingDistance(
         entities: List<PokemonEntity>,

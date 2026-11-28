@@ -7,6 +7,7 @@ import com.p1nero.cceib.client.badge.BadgeInventoryTracker
 import com.p1nero.cceib.client.battle.BattleCameraController
 import com.p1nero.cceib.client.battle.BattleIntroController
 import com.p1nero.cceib.client.compat.megashowdown.MegaShowdownCompat
+import com.p1nero.cceib.client.render.CinematicShaders
 import net.minecraft.client.KeyMapping
 import net.minecraft.network.chat.Component
 import net.neoforged.bus.api.IEventBus
@@ -14,6 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
 import net.neoforged.neoforge.client.event.InputEvent
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent
+import net.neoforged.neoforge.client.event.RegisterShadersEvent
 import net.neoforged.neoforge.common.NeoForge
 import org.lwjgl.glfw.GLFW
 
@@ -27,6 +29,7 @@ object ClientBootstrap {
 
     fun initialize(modBus: IEventBus) {
         modBus.addListener(::registerKeyMappings)
+        modBus.addListener(::registerShaders)
         NeoForge.EVENT_BUS.register(this)
         NeoForge.EVENT_BUS.register(ClientCinematicCommands)
         NeoForge.EVENT_BUS.register(BadgeCinematicManager)
@@ -37,6 +40,10 @@ object ClientBootstrap {
 
     private fun registerKeyMappings(event: RegisterKeyMappingsEvent) {
         event.register(toggleBattleCamera)
+    }
+
+    private fun registerShaders(event: RegisterShadersEvent) {
+        CinematicShaders.register(event)
     }
 
     @SubscribeEvent
