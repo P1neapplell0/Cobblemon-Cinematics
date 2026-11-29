@@ -2,6 +2,7 @@ package com.p1nero.cceib.client.battle
 
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.VoxelShape
 
@@ -12,6 +13,18 @@ internal object BattleSightlines {
     fun safeAnchor(center: Vec3, nearSide: Vec3, farSide: Vec3, isSolid: (Vec3) -> Boolean): Vec3 =
         sequenceOf(center, center.lerp(nearSide, 0.5), nearSide, center.lerp(farSide, 0.5), farSide)
             .firstOrNull { !isSolid(it) } ?: center
+
+    /** Only count foreground overlap with the Pokémon, not an avatar beside or behind it. */
+    fun avatarBlocks(camera: Vec3, forward: Vec3, avatar: AABB, subject: AABB): Boolean {
+        val center = subject.center
+        if (center.subtract(camera).dot(forward) <= 0.0) return false
+        val facing = center.subtract(camera).cross(Vec3(0.0, 1.0, 0.0)).normalize()
+        val side = facing.scale(0.35 * minOf(subject.xsize, subject.zsize))
+        val vertical = Vec3(0.0, subject.ysize * 0.30, 0.0)
+        val bounds = avatar.inflate(0.04)
+        return listOf(center, center.add(side), center.subtract(side), center.add(vertical), center.subtract(vertical))
+            .any { target -> bounds.contains(camera) || bounds.clip(camera, target).isPresent }
+    }
 
     fun blockers(
         camera: Vec3,

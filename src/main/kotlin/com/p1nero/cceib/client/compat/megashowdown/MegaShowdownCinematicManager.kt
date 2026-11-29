@@ -14,15 +14,11 @@ import com.cobblemon.mod.common.pokemon.Pokemon
 import com.p1nero.cceib.client.CinematicTestScreen
 import com.p1nero.cceib.client.audio.CinematicSoundPlayer
 import com.p1nero.cceib.client.render.CinematicEffects
+import com.p1nero.cceib.client.render.CinematicTrainerRenderer
 import com.p1nero.cceib.client.render.ProceduralDraw
 import com.p1nero.cceib.config.ClientConfig
 import net.minecraft.client.Minecraft
-import net.minecraft.client.model.PlayerModel
-import net.minecraft.client.model.geom.ModelLayers
-import net.minecraft.client.model.geom.ModelPart
 import net.minecraft.client.player.AbstractClientPlayer
-import net.minecraft.client.renderer.entity.LivingEntityRenderer
-import net.minecraft.client.resources.PlayerSkin
 import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
@@ -41,6 +37,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object MegaShowdownCinematicManager {
+    // Keep entity depth separate from its on-screen size. The GUI world and BattleGUI already
+    // occupy lower depths, and the caption is drawn on a higher plane than the model.
+    private const val MODEL_Z = 180f
+    private const val MODEL_DEPTH_SCALE = 0.08f
+    private const val CAPTION_Z = 360f
     private const val DURATION_MS = 5_600L
     private const val ENTER_MS = 420L
     private const val EXIT_MS = 560L
@@ -55,16 +56,6 @@ object MegaShowdownCinematicManager {
     // Start the battle cry as soon as the Pokemon enters its reveal phase. The animation's own
     // sound keyframe then fires shortly after the model appears, as it does in a normal battle.
     private const val POKEMON_CRY_START_MS = POKEMON_REVEAL_START_MS
-
-    private val modelField by lazy {
-        LivingEntityRenderer::class.java.getDeclaredField("model").apply { isAccessible = true }
-    }
-    private val victoryModels = mutableMapOf<Boolean, VictoryPosePlayerModel>()
-
-    private fun victoryModel(slim: Boolean): VictoryPosePlayerModel = victoryModels.getOrPut(slim) {
-        val layer = if (slim) ModelLayers.PLAYER_SLIM else ModelLayers.PLAYER
-        VictoryPosePlayerModel(Minecraft.getInstance().entityModels.bakeLayer(layer), slim)
-    }
 
     private val queue = ArrayDeque<Presentation>()
     private val recentlyQueued = mutableMapOf<String, Long>()
@@ -183,18 +174,24 @@ object MegaShowdownCinematicManager {
                 val titleKey = if (isGigantamax) {
                     "cinematic.cobblemoncinematics.gigantamax"
                 } else presentation.type.translationKey
-                CinematicEffects.banner(
-                    graphics = graphics,
-                    style = bannerStyle,
-                    centerXNorm = 0.5f,
-                    widthNorm = 0.46f,
-                    title = presentation.pokemonName,
-                    subtitle = Component.translatable(titleKey),
-                    opacity = captionAlpha,
-                    elapsed = elapsed,
-                    centerYNorm = 0.871f,
-                    heightPx = 72f,
-                )
+                graphics.pose().pushPose()
+                try {
+                    graphics.pose().translate(0f, 0f, CAPTION_Z)
+                    CinematicEffects.banner(
+                        graphics = graphics,
+                        style = bannerStyle,
+                        centerXNorm = 0.5f,
+                        widthNorm = 0.46f,
+                        title = presentation.pokemonName,
+                        subtitle = Component.translatable(titleKey),
+                        opacity = captionAlpha,
+                        elapsed = elapsed,
+                        centerYNorm = 0.871f,
+                        heightPx = 72f,
+                    )
+                } finally {
+                    graphics.pose().popPose()
+                }
             }
             CinematicEffects.transition(graphics, scene, elapsed, DURATION_MS, POKEMON_REVEAL_START_MS, 5_040L)
         } finally {
@@ -272,13 +269,7 @@ object MegaShowdownCinematicManager {
         // stays in sync with the roar instead of being fired a second time out of sync.
     }
 
-    /**
-     * Renders the trainer. Real Cobblemon NPCs go through Cobblemon's own renderer and receive
-     * the native `win` animation. The local player is drawn through the vanilla player renderer
-     * instead of an NPC proxy, so the cinematic keeps the player's real skin texture and every
-     * registered cosmetic layer (Accessories, capes, armour, ...) for free. Players are posed in
-     * a fixed victory stance, NPCs keep the Cobblemon `win` animation.
-     */
+    /** NPCs retain their native win animation; players keep all their normal cosmetic layers. */
     private fun renderTrainer(
         graphics: GuiGraphics,
         width: Int,
@@ -303,45 +294,18 @@ object MegaShowdownCinematicManager {
         val renderScale = (modelScale * visibility).roundToInt().coerceAtLeast(1)
 
         graphics.pose().pushPose()
-        graphics.pose().translate(0.0f, offsetY.toFloat(), 240.0f)
+        graphics.pose().translate(0.0f, offsetY.toFloat(), MODEL_Z)
+        graphics.pose().scale(1f, 1f, MODEL_DEPTH_SCALE)
         RenderSystem.disableDepthTest()
-        if (trainer is AbstractClientPlayer) {
-            renderVictoryPosePlayer(graphics, width, height, renderScale, trainer)
-        } else {
-            renderTrainerEntity(graphics, width, height, renderScale, trainer)
-        }
-        RenderSystem.enableDepthTest()
-        graphics.pose().popPose()
-    }
-
-    /**
-     * Draws the local player through the vanilla player renderer in a fixed victory pose. The
-     * renderer's model is temporarily swapped for a [VictoryPosePlayerModel]; skin, held item and
-     * every cosmetic layer (Accessories, capes, ...) keep working unchanged because they all read
-     * the swapped model from the renderer.
-     */
-    private fun renderVictoryPosePlayer(
-        graphics: GuiGraphics,
-        width: Int,
-        height: Int,
-        scale: Int,
-        player: AbstractClientPlayer,
-    ) {
-        val renderer = Minecraft.getInstance().entityRenderDispatcher.getRenderer(player)
-        if (renderer !is LivingEntityRenderer<*, *>) {
-            renderTrainerEntity(graphics, width, height, scale, player)
-            return
-        }
-        val victoryModel = victoryModel(player.skin.model == PlayerSkin.Model.SLIM)
-        val originalModel = runCatching {
-            val current = modelField.get(renderer)
-            modelField.set(renderer, victoryModel)
-            current
-        }.getOrNull()
         try {
-            renderTrainerEntity(graphics, width, height, scale, player)
+            if (trainer is AbstractClientPlayer) {
+                CinematicTrainerRenderer.render(graphics, width, height, renderScale, trainer)
+            } else {
+                renderTrainerEntity(graphics, width, height, renderScale, trainer)
+            }
         } finally {
-            if (originalModel != null) runCatching { modelField.set(renderer, originalModel) }
+            RenderSystem.enableDepthTest()
+            graphics.pose().popPose()
         }
     }
 
@@ -354,9 +318,9 @@ object MegaShowdownCinematicManager {
     ) {
         InventoryScreen.renderEntityInInventoryFollowsAngle(
             graphics,
-            width / 4,
             0,
-            width * 3 / 4,
+            0,
+            width,
             height,
             scale,
             -0.04f,
@@ -411,13 +375,20 @@ object MegaShowdownCinematicManager {
         val hitboxCorrection = (framingHeight - entityHeight) * scale / (2f * entity.scale)
         // Keep the feet on the stage while enlarging the older model's reveal shot.
         val legacyLift = if (legacyGengarHitbox) 0.14f * height * reveal * exit * pulse else 0f
+        // Inventory rendering still runs Cobblemon's overhead label pass. Suppress it only
+        // for this draw, since the preview can fall back to the live battle entity.
+        val data = entity.entityData
+        val previousHideLabel = data.get(PokemonEntity.HIDE_LABEL)
         graphics.pose().pushPose()
         try {
-            graphics.pose().translate(0f, (center - 0.5f) * height + hitboxCorrection - legacyLift, 0f)
+            data.set(PokemonEntity.HIDE_LABEL, true)
+            graphics.pose().translate(0f, (center - 0.5f) * height + hitboxCorrection - legacyLift, MODEL_Z)
+            graphics.pose().scale(1f, 1f, MODEL_DEPTH_SCALE)
             InventoryScreen.renderEntityInInventoryFollowsAngle(
-                graphics, width / 4, 0, width * 3 / 4, height, scale, -0.08f, 0f, 0f, entity,
+                graphics, 0, 0, width, height, scale, -0.08f, 0f, 0f, entity,
             )
         } finally {
+            data.set(PokemonEntity.HIDE_LABEL, previousHideLabel)
             graphics.pose().popPose()
         }
     }
@@ -698,40 +669,4 @@ object MegaShowdownCinematicManager {
     }
 
     private const val GIMMICK_SOUND_GROUP = "mega_showdown_gimmick"
-}
-
-/**
- * A vanilla [PlayerModel] that locks the arms into a fixed victory pose after the normal
- * [PlayerModel.setupAnim] pass. Used for the cinematic player so the pose does not depend on the
- * Cobblemon NPC poser (which cannot drive the vanilla model, nor carry the player's cosmetics).
- */
-private class VictoryPosePlayerModel(root: ModelPart, slim: Boolean) :
-    PlayerModel<AbstractClientPlayer>(root, slim) {
-
-    override fun setupAnim(
-        entity: AbstractClientPlayer,
-        limbSwing: Float,
-        limbSwingAmount: Float,
-        ageInTicks: Float,
-        netHeadYaw: Float,
-        headPitch: Float,
-    ) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch)
-        // Left arm raised ~80° above horizontal (nearly overhead); right arm extended 30°
-        // backward and abducted 30° outward.
-        leftArm.xRot = LEFT_ARM_RAISED_X
-        leftArm.yRot = 0.0f
-        leftArm.zRot = 0.0f
-        rightArm.xRot = RIGHT_ARM_BACK_X
-        rightArm.yRot = 0.0f
-        rightArm.zRot = RIGHT_ARM_OUT_Z
-        leftSleeve.copyFrom(leftArm)
-        rightSleeve.copyFrom(rightArm)
-    }
-
-    companion object {
-        private val LEFT_ARM_RAISED_X = Math.toRadians(-170.0).toFloat()
-        private val RIGHT_ARM_BACK_X = Math.toRadians(30.0).toFloat()
-        private val RIGHT_ARM_OUT_Z = Math.toRadians(30.0).toFloat()
-    }
 }

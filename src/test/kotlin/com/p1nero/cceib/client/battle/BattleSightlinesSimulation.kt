@@ -1,6 +1,7 @@
 package com.p1nero.cceib.client.battle
 
 import net.minecraft.core.BlockPos
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.Shapes
 
@@ -48,6 +49,17 @@ object BattleSightlinesSimulation {
         val doorPost = BlockPos(1, 1, 2)
         verify("door post covers the silhouette without blocking its center", setOf(doorPost),
             scan(setOf(doorPost, doorPost.above()), width = 0.9, to = Vec3(0.96, 1.5, 3.5)))
+        val pokemon = AABB(0.0, 1.0, 3.0, 1.0, 2.0, 4.0)
+        val player = AABB(0.2, 1.0, -0.3, 0.8, 2.8, 0.3)
+        val forward = Vec3(0.0, 0.0, 1.0)
+        check(BattleSightlines.avatarBlocks(camera, forward, player, pokemon))
+        println("PASS: hide the avatar in front of the Pokémon")
+        check(!BattleSightlines.avatarBlocks(camera, forward, player.move(1.0, 0.0, 0.0), pokemon))
+        println("PASS: keep the avatar beside the Pokémon")
+        check(!BattleSightlines.avatarBlocks(camera, forward, player.move(0.0, 0.0, 5.0), pokemon))
+        println("PASS: keep the avatar behind the Pokémon")
+        check(!BattleSightlines.avatarBlocks(camera, forward.scale(-1.0), player, pokemon))
+        println("PASS: ignore Pokémon behind the camera")
         val lowerSlab = Shapes.box(0.0, 0.0, 0.0, 1.0, 0.25, 1.0)
         verify("ray does not hit lower slab", emptySet(),
             BattleSightlines.blockers(camera, subject, 0.45, 0.15, 1.25) {

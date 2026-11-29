@@ -13,13 +13,13 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import net.neoforged.bus.api.EventPriority
 import net.neoforged.bus.api.SubscribeEvent
-import net.neoforged.neoforge.client.event.RenderPlayerEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
 import kotlin.math.abs
@@ -87,20 +87,16 @@ object BattleCameraController {
         if (event.screen is BattleGUI) reset()
     }
 
-    /**
-     * The battle shot is a staged battle-space camera, not the exploration third-person camera.
-     * Keep the local avatar out of the world render while it owns the shot; otherwise the avatar
-     * can sit directly between the lens and the active Pokemon. Dedicated VS/intro UI rendering
-     * is unaffected because it does not use the world player renderer.
-     */
-    @SubscribeEvent
-    fun onPlayerRender(event: RenderPlayerEvent.Pre) {
-        if (
-            event.entity == Minecraft.getInstance().player &&
-            isBattleCameraActive() &&
-            !BattleIntroController.isPlaying()
-        ) {
-            event.isCanceled = true
+    /** Only called from the world render pass, not from cinematic or inventory model previews. */
+    @JvmStatic
+    fun shouldHideWorldPlayer(entity: Entity, camera: Vec3, partialTick: Float): Boolean {
+        if (entity !== Minecraft.getInstance().player) return false
+        val transform = currentTransform() ?: return false
+        val forward = Vec3.directionFromRotation(transform.pitch, transform.yaw)
+        val avatar = entity.boundingBox.move(entity.getPosition(partialTick).subtract(entity.position()))
+        return trackedEntities().any { pokemon ->
+            val subject = pokemon.boundingBox.move(pokemon.getPosition(partialTick).subtract(pokemon.position()))
+            BattleSightlines.avatarBlocks(camera, forward, avatar, subject)
         }
     }
 

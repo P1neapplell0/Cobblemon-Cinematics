@@ -11,6 +11,11 @@ All notable changes to Cobblemon Cinematics are documented here.
 
 ### Battle camera and indoor occlusion
 
+- Fixed the local trainer disappearing during in-battle Mega Evolution. Battle-camera hiding now applies only to the world render pass. The local player and vanilla ground shadow are hidden together only when the avatar crosses the view to a framed Pokémon.
+- Gimmick cinematics retain the real player renderer and its equipment and companion layers, including Mega bracelets and shoulder Pokémon. The reach pose is applied immediately before drawing the player and its layers, then restored after the shot.
+- Hide the overhead Pokémon name and level in gimmick close-ups without changing world labels or the battle HUD.
+- Gimmick models use a dedicated GUI depth band with compressed depth but unchanged on-screen scale. Removed the center-half scissor so wings and other wide geometry can extend across the frame.
+
 - Replaced continuous orbiting with a steadier two-Pokémon shot and subtle camera drift. Attack and target shots now ease into a closer angle with a small push-in.
 - The camera looks for a clearer nearby angle, pulls in when blocked by geometry, and waits briefly before easing back out. If the center between the Pokémon lies inside a wall, the wide shot tries a clear anchor toward either Pokémon before falling back.
 - Replaced the wide fade cones with a bounded, optional fallback. The camera now samples each framed Pokémon's center and silhouette and can detect multiple layers along the same line of sight. This catches thick partitions and doorposts that occlude part of the model while leaving its center visible. A single peripheral graze does not trigger a fade.
@@ -20,8 +25,8 @@ All notable changes to Cobblemon Cinematics are documented here.
 
 ### Verification
 
-- `./gradlew build --offline` and `git diff --check` pass. The 12-case voxel regression suite also runs independently via `./gradlew checkBattleSightlines --offline`.
-- Cases cover open ground, two-layer partitions, the wall-depth limit, a camera close to the wall, low ceilings, floor protection, clear doorways, peripheral grazing, removal of an obstruction, a midpoint inside the wall, partial silhouette occlusion, and slabs. These checks cover sightline and anchor geometry; in-game translucency and camera feel still need visual verification.
+- `./gradlew build --offline` and `git diff --check` pass. The 16-case camera geometry regression suite also runs independently via `./gradlew checkBattleSightlines --offline`.
+- Cases cover open ground, two-layer partitions, the wall-depth limit, a camera close to the wall, low ceilings, floor protection, clear doorways, peripheral grazing, removal of an obstruction, a midpoint inside the wall, partial silhouette occlusion, slabs, and avatar placement in front of, beside, and behind the Pokémon, including subjects behind the camera. These checks cover sightline and anchor geometry; in-game translucency and camera feel still need visual verification.
 
 ## [1.3.1] - 2026-09-09
 
@@ -168,6 +173,11 @@ All notable changes to Cobblemon Cinematics are documented here.
 
 ### 1.4.0
 
+- 修复实战 Mega 进化过场中本地训练师消失的问题。战斗运镜仅在场地里的本地玩家挡住镜头中的宝可梦时，隐藏玩家和原版脚下阴影，不再拦截过场界面的玩家模型。
+- Mega 等机制过场保留真实玩家渲染器及其装备和伙伴渲染层，可绘制 Mega 手环和肩上的宝可梦。伸手姿势在绘制模型及其渲染层前锁定，过场绘制后恢复。
+- 隐藏机制过场特写中的宝可梦头顶名字和等级，保留场地标签和战斗 HUD。
+- 为机制过场模型划出单独的 GUI 深度范围，只压缩深度，不缩小画面中的模型；取消屏幕中间一半的裁剪，避免翅膀等宽大部位被截掉。
+
 - 在 Minecraft 1.21.1 NeoForge 上支持 Cobblemon 1.7.3 和 1.8.x，开发依赖更新至 1.8.4；Mega Showdown 联调依赖同步更新。
 - 取消待机镜头持续绕圈，改为稳定的双宝可梦构图和小幅漂移；攻击者与目标镜头缓入到更近的角度，并轻微推近。
 - 镜头优先寻找更清晰的邻近机位，空间不足时收近，脱离障碍后延迟并平滑拉远。双方构图中心落在墙里时，优先向其中一方寻找墙外的取景点。
@@ -175,7 +185,7 @@ All notable changes to Cobblemon Cinematics are documented here.
 - 使用 Minecraft 的方块形状判断遮挡，并保留脚下地面的保护范围。每条视线最多记录 4 个遮挡命中，每个客户端 tick 合计最多选取 16 个淡化目标。持续遮挡才逐步淡出；短暂露出时会保留片刻，再逐步恢复，减少闪烁。
 - 每个区块分段在同一次网格编译中使用同一份淡化快照。已淡化的方块不再被区块可见性计算当作实心遮挡；方块模型仍按原来的模型层取几何，只把淡化后的顶点写入半透明缓冲。
 - `battleOcclusion.enabled` 关闭后仍保留相机避障和机位选择；旧光锥参数不再使用。
-- 离线构建和差异检查通过。新增 12 个可复跑的方块模拟用例，包括开阔地、双层墙、厚墙扫描上限、贴墙、低天花板、地板保护、门洞、边角擦过、障碍移除、构图中心埋进墙内、门柱遮挡轮廓和半砖。运行 `./gradlew checkBattleSightlines --offline` 可单独复跑；游戏内半透明渲染和镜头手感仍待目视验证。
+- 离线构建和差异检查通过。新增 16 个可复跑的相机几何模拟用例，包括开阔地、双层墙、厚墙扫描上限、贴墙、低天花板、地板保护、门洞、边角擦过、障碍移除、构图中心埋进墙内、门柱遮挡轮廓、半砖，以及玩家位于宝可梦前方、侧边、后方和目标位于镜头背面的情况。运行 `./gradlew checkBattleSightlines --offline` 可单独复跑；游戏内半透明渲染和镜头手感仍待目视验证。
 
 ### 1.3.1
 
