@@ -7,7 +7,6 @@ import com.p1nero.cceib.client.battle.CameraOcclusionFader;
 import com.p1nero.cceib.client.render.FadingVertexConsumer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.SectionBufferBuilderPack;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
@@ -19,6 +18,7 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -88,15 +88,16 @@ public abstract class SectionCompilerMixin {
         return ((SectionCompilerInvoker) (Object) compiler).cobblemoncinematics$getOrBeginLayer(layers, pack, layer);
     }
 
-    @Redirect(
+    // Indigo also intercepts this call. Change the consumer before that redirect runs.
+    @ModifyArg(
         method = COMPILE,
+        index = 4,
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/block/BlockRenderDispatcher;renderBatched(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/BlockAndTintGetter;Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;ZLnet/minecraft/util/RandomSource;Lnet/neoforged/neoforge/client/model/data/ModelData;Lnet/minecraft/client/renderer/RenderType;)V"
         )
     )
-    private void cobblemoncinematics$fadeBatched(
-        BlockRenderDispatcher dispatcher,
+    private VertexConsumer cobblemoncinematics$fadeBatched(
         BlockState state,
         BlockPos pos,
         BlockAndTintGetter level,
@@ -108,13 +109,6 @@ public abstract class SectionCompilerMixin {
         RenderType renderType
     ) {
         float alpha = CameraOcclusionFader.fadeAt(pos);
-        if (alpha < 1.0F) {
-            dispatcher.renderBatched(
-                state, pos, level, poseStack, new FadingVertexConsumer(consumer, alpha),
-                checkSides, random, modelData, renderType
-            );
-        } else {
-            dispatcher.renderBatched(state, pos, level, poseStack, consumer, checkSides, random, modelData, renderType);
-        }
+        return alpha < 1.0F ? new FadingVertexConsumer(consumer, alpha) : consumer;
     }
 }
