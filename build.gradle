@@ -188,3 +188,12 @@ idea {
         downloadJavadoc = true
     }
 }
+
+// Deterministic indoor-camera geometry tests without a running client or a save file.
+neoForge.addModdingDependenciesTo(sourceSets.test)
+tasks.register('checkBattleSightlines', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.p1nero.cceib.client.battle.BattleSightlinesSimulation'
+}
+tasks.named('check') { dependsOn 'checkBattleSightlines' }

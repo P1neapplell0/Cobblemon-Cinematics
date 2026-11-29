@@ -1,0 +1,49 @@
+package com.p1nero.cceib.client.battle
+
+import net.minecraft.core.BlockPos
+import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.VoxelShape
+
+/** Sample the subject's silhouette and walk through every wall layer in the line of sight. */
+internal object BattleSightlines {
+    private const val MAX_LAYERS_PER_RAY = 4
+
+    fun safeAnchor(center: Vec3, nearSide: Vec3, farSide: Vec3, isSolid: (Vec3) -> Boolean): Vec3 =
+        sequenceOf(center, center.lerp(nearSide, 0.5), nearSide, center.lerp(farSide, 0.5), farSide)
+            .firstOrNull { !isSolid(it) } ?: center
+
+    fun blockers(
+        camera: Vec3,
+        center: Vec3,
+        halfWidth: Double,
+        halfHeight: Double,
+        protectedFloor: Double,
+        shapeAt: (BlockPos) -> VoxelShape,
+    ): Set<BlockPos> {
+        val right = center.subtract(camera).cross(Vec3(0.0, 1.0, 0.0)).normalize().scale(halfWidth)
+        val vertical = Vec3(0.0, halfHeight, 0.0)
+        val counts = linkedMapOf<BlockPos, Int>()
+        val direct = linkedSetOf<BlockPos>()
+        val leftEdge = center.subtract(right)
+        val rightEdge = center.add(right)
+        val samples = listOf(
+            center, leftEdge, rightEdge, center.add(vertical), center.subtract(vertical),
+            leftEdge.add(vertical), leftEdge.subtract(vertical),
+            rightEdge.add(vertical), rightEdge.subtract(vertical),
+        )
+        for ((index, target) in samples.withIndex()) {
+            var layers = 0
+            BlockGetter.traverseBlocks<Boolean, Vec3>(camera, target, target, { end, pos ->
+                if (pos.y + 1.0 > protectedFloor && shapeAt(pos).clip(camera, end, pos) != null) {
+                    val block = pos.immutable()
+                    if (index == 0) direct += block
+                    counts[block] = (counts[block] ?: 0) + 1
+                    if (++layers >= MAX_LAYERS_PER_RAY) true else null
+                } else null
+            }, { false })
+        }
+        // A corner grazing one outer sample should not make a wall pulse in and out.
+        return counts.keys.filterTo(direct) { counts.getValue(it) >= 2 }
+    }
+}

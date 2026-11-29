@@ -8,7 +8,20 @@ All notable changes to Cobblemon Cinematics are documented here.
 - Updated the optional Mega Showdown development fixture to the build for Cobblemon 1.8.4.
 - Redesigned seven in-game cinematics with native animated backgrounds, including the red/blue trainer VS, wild encounter, badge award, Mega Evolution, Dynamax, Z-Power, and Terastallization.
 - Gimmick reveals follow synchronized Pokémon aspects. Forms without a dedicated cry animation can use their species cry. The in-game test sequence now includes wild encounters.
-- Reworked battle-camera occlusion: choose a clearer nearby angle, shorten the boom against walls, and ease back out after a delay. Replaced the wide fade cones with a limited, optional fade for persistent line-of-sight blockers. The old cone settings are no longer used.
+
+### Battle camera and indoor occlusion
+
+- Replaced continuous orbiting with a steadier two-Pokémon shot and subtle camera drift. Attack and target shots now ease into a closer angle with a small push-in.
+- The camera looks for a clearer nearby angle, pulls in when blocked by geometry, and waits briefly before easing back out. If the center between the Pokémon lies inside a wall, the wide shot tries a clear anchor toward either Pokémon before falling back.
+- Replaced the wide fade cones with a bounded, optional fallback. The camera now samples each framed Pokémon's center and silhouette and can detect multiple layers along the same line of sight. This catches thick partitions and doorposts that occlude part of the model while leaving its center visible. A single peripheral graze does not trigger a fade.
+- Sightline checks use Minecraft's block shapes and honor the configured floor margin. Scanning stops after four hits per ray, with at most 16 new or ongoing fade targets selected per tick across all subjects. Persistent blockers become translucent in steps, and a short hold prevents immediate fade reversal when a ray briefly clears.
+- Chunk compilation uses one fade snapshot for the entire section. Faded blocks no longer count as solid in chunk visibility calculations, and models keep their original model-layer selection while their faded vertices are written to the translucent buffer.
+- Turning off `battleOcclusion.enabled` disables only the block fade; collision avoidance and shot selection remain active. The old cone parameters are no longer used.
+
+### Verification
+
+- `./gradlew build --offline` and `git diff --check` pass. The 12-case voxel regression suite also runs independently via `./gradlew checkBattleSightlines --offline`.
+- Cases cover open ground, two-layer partitions, the wall-depth limit, a camera close to the wall, low ceilings, floor protection, clear doorways, peripheral grazing, removal of an obstruction, a midpoint inside the wall, partial silhouette occlusion, and slabs. These checks cover sightline and anchor geometry; in-game translucency and camera feel still need visual verification.
 
 ## [1.3.1] - 2026-09-09
 
@@ -155,9 +168,14 @@ All notable changes to Cobblemon Cinematics are documented here.
 
 ### 1.4.0
 
-- 战斗镜头优先寻找更清晰的邻近机位，遇墙收近，脱离障碍后延迟并平滑拉远。大范围光锥改为可关闭的局部淡化，仅处理持续挡住宝可梦视线的少量方块。旧光锥参数不再使用。
-- 在 Minecraft 1.21.1 NeoForge 上支持 Cobblemon 1.7.3 和 1.8.x，开发依赖更新至 1.8.4。
-- 更新 Mega Showdown 联调依赖至对应版本。
+- 在 Minecraft 1.21.1 NeoForge 上支持 Cobblemon 1.7.3 和 1.8.x，开发依赖更新至 1.8.4；Mega Showdown 联调依赖同步更新。
+- 取消待机镜头持续绕圈，改为稳定的双宝可梦构图和小幅漂移；攻击者与目标镜头缓入到更近的角度，并轻微推近。
+- 镜头优先寻找更清晰的邻近机位，空间不足时收近，脱离障碍后延迟并平滑拉远。双方构图中心落在墙里时，优先向其中一方寻找墙外的取景点。
+- 移除大范围光锥。现在同时采样宝可梦中心和轮廓，并沿视线逐层检测遮挡，可识别双层墙和只挡住模型一部分的门柱；仅擦到一条边缘采样线不会触发淡化。
+- 使用 Minecraft 的方块形状判断遮挡，并保留脚下地面的保护范围。每条视线最多记录 4 个遮挡命中，每个客户端 tick 合计最多选取 16 个淡化目标。持续遮挡才逐步淡出；短暂露出时会保留片刻，再逐步恢复，减少闪烁。
+- 每个区块分段在同一次网格编译中使用同一份淡化快照。已淡化的方块不再被区块可见性计算当作实心遮挡；方块模型仍按原来的模型层取几何，只把淡化后的顶点写入半透明缓冲。
+- `battleOcclusion.enabled` 关闭后仍保留相机避障和机位选择；旧光锥参数不再使用。
+- 离线构建和差异检查通过。新增 12 个可复跑的方块模拟用例，包括开阔地、双层墙、厚墙扫描上限、贴墙、低天花板、地板保护、门洞、边角擦过、障碍移除、构图中心埋进墙内、门柱遮挡轮廓和半砖。运行 `./gradlew checkBattleSightlines --offline` 可单独复跑；游戏内半透明渲染和镜头手感仍待目视验证。
 
 ### 1.3.1
 

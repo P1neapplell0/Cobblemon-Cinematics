@@ -7,3 +7,11 @@
 - **重制内容**：参考宝可梦正作重绘 7 套背景、光效、铭牌与转场（移除旧版扫描线和 HUD 边框）。
 
 此目录仅作设计预览，不参与模组构建。
+
+## 战斗相机遮挡模拟 / Battle camera occlusion simulation
+
+`./gradlew checkBattleSightlines --offline` runs the production sightline
+sampler against a synthetic Minecraft voxel scene. Cases include open ground,
+a double-wall partition, a doorway, low ceilings, partial blocks, and a
+battle midpoint inside a wall. It does not launch Minecraft, edit saves, or
+validate translucent mesh rendering. The checks also run as part of `build`.

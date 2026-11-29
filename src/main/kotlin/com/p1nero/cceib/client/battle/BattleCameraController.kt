@@ -48,7 +48,6 @@ object BattleCameraController {
     private var targetEntity: PokemonEntity? = null
     private var activeEntities: List<PokemonEntity> = emptyList()
     private var current: CameraTransform? = null
-    private var orbitYaw = 0.0f
     private var lastFrameNanos = 0L
     private var previousCameraType: CameraType? = null
     private var trackingAvailable = false
@@ -205,10 +204,6 @@ object BattleCameraController {
         }
         lastFrameNanos = now
 
-        if (current == null) {
-            val attacker = attackerFocus(partialTick) ?: return null
-            orbitYaw = Mth.wrapDegrees(lookYaw(attacker, targetFocus(partialTick) ?: attacker) - 45.0f)
-        }
         val desired = desiredTransform(partialTick) ?: return null
 
         val previous = current ?: CameraTransform(fallbackPivot, fallbackYaw, fallbackPitch, 0.0f)
@@ -263,12 +258,15 @@ object BattleCameraController {
         return when (phase) {
             CameraPhase.ORBIT -> {
                 val subjects = activeEntities.ifEmpty { listOfNotNull(attackerEntity, targetEntity) }
-                val pivot = averageFocus(subjects, partialTick)
                 val facing = lookYaw(attacker, target)
+                val pitch = 14.0f + pitchSway
+                val yaw = Mth.wrapDegrees(facing - 42.0f + sway)
+                val center = averageFocus(subjects, partialTick)
+                val pivot = BattleSightlines.safeAnchor(center, attacker, target) { pivotInsideBlock(it, yaw, pitch) }
                 CameraTransform(
                     pivot,
-                    Mth.wrapDegrees(facing - 42.0f + sway.toFloat()),
-                    14.0f + pitchSway.toFloat(),
+                    yaw,
+                    pitch,
                     framingDistance(subjects, pivot, 4.5f, 24.0f),
                 )
             }
@@ -380,9 +378,11 @@ object BattleCameraController {
         return distance
     }
 
-    private fun pivotInsideBlock(transform: CameraTransform): Boolean {
-        val pivot = transform.pivot
-        val end = cameraPosition(pivot, transform.yaw, transform.pitch, 0.01f)
+    private fun pivotInsideBlock(transform: CameraTransform): Boolean =
+        pivotInsideBlock(transform.pivot, transform.yaw, transform.pitch)
+
+    private fun pivotInsideBlock(pivot: Vec3, yaw: Float, pitch: Float): Boolean {
+        val end = cameraPosition(pivot, yaw, pitch, 0.01f)
         return clip(pivot, end, ClipContext.Block.COLLIDER).isInside
     }
 
@@ -408,11 +408,26 @@ object BattleCameraController {
             return
         }
         val camera = cameraPosition(transform.pivot, transform.yaw, transform.pitch, transform.distance)
+        val minecraft = Minecraft.getInstance()
+        val level = minecraft.level ?: return
+        val source = minecraft.cameraEntity ?: minecraft.player ?: return
         val floorMargin = ClientConfig.occlusionFloorMargin.get()
-        val blockers = trackedEntities().mapNotNull { entity ->
-            sightBlocker(camera, sightFocus(entity))?.takeIf { it.y + 1.0 > entity.y + floorMargin }
+        val blockers = trackedEntities().map { entity ->
+            val center = sightFocus(entity)
+            val context = ClipContext(camera, center, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, source)
+            BattleSightlines.blockers(
+                camera, center, entity.bbWidth * 0.38, entity.bbHeight * 0.24, entity.y + floorMargin,
+            ) { pos ->
+                context.getBlockShape(level.getBlockState(pos), level, pos)
+            }
         }
-        CameraOcclusionFader.tick(blockers)
+        // Give both sides a chance before spending the cap on one large subject.
+        val iterators = blockers.map { it.iterator() }
+        val ordered = linkedSetOf<BlockPos>()
+        while (iterators.any { it.hasNext() }) {
+            for (iterator in iterators) if (iterator.hasNext()) ordered += iterator.next()
+        }
+        CameraOcclusionFader.tick(ordered)
     }
 
     private fun trackedEntities(): List<PokemonEntity> = when (phase) {
@@ -530,7 +545,6 @@ object BattleCameraController {
         environmentUpdateTicks = 0
         clearBaseChecks = 0
         CameraOcclusionFader.clear()
-        orbitYaw = 0.0f
         lastFrameNanos = 0L
     }
 
