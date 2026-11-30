@@ -1,5 +1,7 @@
 package com.p1nero.cceib.client.compat.megashowdown
 
+import com.p1nero.cceib.api.CinematicState
+
 import com.cobblemon.mod.common.client.CobblemonClient
 import com.cobblemon.mod.common.client.entity.PokemonClientDelegate
 import com.cobblemon.mod.common.client.entity.NPCClientDelegate
@@ -87,6 +89,8 @@ object MegaShowdownCinematicManager {
     }
 
     fun isPlaying(): Boolean = active != null
+
+    fun activeScene(): CinematicEffects.Scene? = active?.type?.scene
 
     fun stopTest() = clear()
 
@@ -541,6 +545,7 @@ object MegaShowdownCinematicManager {
 
     private fun startNext() {
         active = queue.pollFirst() ?: return
+        CinematicState.refresh()
         startedAt = System.nanoTime()
         active?.let { presentation ->
             CinematicSoundPlayer.playSequence(GIMMICK_SOUND_GROUP, presentation.type.soundCues())
@@ -549,6 +554,7 @@ object MegaShowdownCinematicManager {
 
     private fun finishCurrent() {
         active = null
+        CinematicState.refresh()
         if (queue.isNotEmpty()) startNext()
     }
 

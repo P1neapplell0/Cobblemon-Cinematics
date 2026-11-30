@@ -597,6 +597,110 @@ vec3 sceneTera(vec2 p, float t) {
     return col;
 }
 
+
+/* ==========================================================================
+ * 08. HALL OF FAME — Mainline Sanctuary Dome, Marble Floor & Type-Tinted Rays
+ * Extra encoding:
+ *   Extra < -1.5 : Act 3 Grand Finale (champagne gold cathedral + 20 extra rays)
+ *   Extra < -0.5 : Act 1 Sanctuary Opening (royal sapphire-gold)
+ *   Extra >= 0.0 : Act 2 Solo Spotlight, Extra = primary elemental type hue [0..1)
+ * ========================================================================== */
+vec3 hofHueToRgb(float h) {
+    vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+    return mix(vec3(0.32), k, 0.85);
+}
+
+vec3 sceneHallOfFame(vec2 p, float t, float extra) {
+    bool isFinale = extra < -1.5;
+    bool isOpen = extra < -0.5 && !isFinale;
+    float intensity = isFinale ? 1.25 : (isOpen ? 1.05 : 0.95);
+
+    vec3 accent = isFinale ? vec3(1.0, 0.855, 0.420)
+        : (isOpen ? vec3(1.0, 0.855, 0.447) : mix(hofHueToRgb(fract(extra)), vec3(1.0), 0.16));
+    vec3 tintCenter = isFinale ? vec3(0.106, 0.220, 0.486)
+        : (isOpen ? vec3(0.090, 0.204, 0.451) : mix(vec3(0.082, 0.165, 0.380), accent * 0.38, 0.55));
+
+    // Deep celestial cathedral radial gradient
+    float r = length(p - vec2(600.0, 230.0));
+    float u = clamp((r - 30.0) / 790.0, 0.0, 1.0);
+    vec3 c1 = vec3(0.051, 0.102, 0.259);
+    vec3 c2 = vec3(0.027, 0.051, 0.141);
+    vec3 c3 = vec3(0.016, 0.027, 0.078);
+    vec3 col = u < 0.46
+        ? mix(tintCenter, c1, u / 0.46)
+        : (u < 0.84 ? mix(c1, c2, (u - 0.46) / 0.38) : mix(c2, c3, (u - 0.84) / 0.16));
+
+    // Warm champagne zenith glow & elemental center glow
+    col = addRadialGlow(col, p, vec2(600.0, 120.0), 540.0, 0.55, vec3(1.0, 0.847, 0.478), 0.16 * intensity);
+    col = addRadialGlow(col, p, vec2(600.0, 340.0), 480.0, 0.72, accent, 0.15 * intensity);
+
+    // Cathedral dome rotating sunburst rays
+    col = addSunRays(col, p, vec2(600.0, 195.0), 24.0, 880.0, 16.0, t * 0.055,
+        vec3(1.0, 0.898, 0.612), vec3(1.0, 0.965, 0.839), 0.16 * intensity);
+    col = addSunRays(col, p, vec2(600.0, 195.0), 18.0, 740.0, 8.0, -t * 0.035 + 0.2,
+        accent, vec3(1.0, 0.886, 0.541), 0.11 * intensity);
+
+    if (isFinale) {
+        col = addSunRays(col, p, vec2(600.0, 290.0), 30.0, 940.0, 20.0, t * 0.065,
+            vec3(1.0, 0.906, 0.620), vec3(0.455, 0.863, 1.0), 0.20);
+    }
+
+    // Twin marble-gold vertical sanctuary pillars on far left & right
+    for (int s = 0; s < 2; s++) {
+        float side = s == 0 ? -1.0 : 1.0;
+        float px = 600.0 + side * 525.0;
+        float dCol = abs(p.x - px);
+        float glowBand = clamp(1.0 - dCol / 36.0, 0.0, 1.0);
+        col = blendOver(col, vec3(1.0, 0.878, 0.549), glowBand * 0.12 * intensity);
+        float edgeX = px - side * 14.0;
+        float edgeLine = 1.0 - smoothstep(0.6, 1.8, abs(p.x - edgeX));
+        col = blendOver(col, vec3(1.0, 0.902, 0.620), edgeLine * 0.18 * intensity);
+    }
+
+    // Perspective Sanctuary Marble Floor (y: 448..675)
+    float floorTop = 448.0;
+    if (p.y >= floorTop) {
+        float fy = clamp((p.y - floorTop) / (675.0 - floorTop), 0.0, 1.0);
+        vec3 floorCol = fy < 0.28
+            ? mix(vec3(0.071, 0.133, 0.306), vec3(0.102, 0.180, 0.384), fy / 0.28)
+            : mix(vec3(0.102, 0.180, 0.384), vec3(0.031, 0.055, 0.133), (fy - 0.28) / 0.72);
+        float floorAlpha = fy < 0.28 ? mix(0.15, 0.62, fy / 0.28) : mix(0.62, 0.94, (fy - 0.28) / 0.72);
+        col = blendOver(col, floorCol, floorAlpha);
+
+        // Perspective radiating gold floor lines
+        float lineMask = 0.0;
+        for (int i = -7; i <= 7; i++) {
+            float fi = float(i);
+            float dSeg = sdSegment(p, vec2(600.0 + fi * 38.0, floorTop), vec2(600.0 + fi * 165.0, 695.0));
+            lineMask = max(lineMask, 1.0 - smoothstep(0.55, 1.55, dSeg));
+        }
+        col = blendOver(col, vec3(1.0, 0.855, 0.502), lineMask * 0.14 * intensity);
+
+        // Horizontal depth floor stripes
+        for (int rIdx = 0; rIdx < 5; rIdx++) {
+            float fr = float(rIdx);
+            float ry = floorTop + pow((fr + 0.4) / 5.0, 1.55) * (675.0 - floorTop);
+            float hMask = 1.0 - smoothstep(0.45, 1.35, abs(p.y - ry));
+            col = blendOver(col, vec3(1.0, 0.871, 0.541), hMask * (0.08 + fr * 0.03) * intensity);
+        }
+    }
+
+    // Subtle rising celestial stardust motes
+    for (int i = 0; i < 24; i++) {
+        float fi = float(i);
+        float sx = hash11(fi * 19.0 + 5.0) * 1200.0;
+        float sy = mod(hash11(fi * 31.0 + 3.0) * 675.0 - t * (16.0 + hash11(fi * 7.0) * 28.0) + 6750.0, 675.0);
+        float tw = 0.35 + 0.65 * sin(t * (2.6 + hash11(fi * 11.0) * 3.0) + fi);
+        float sz = 1.8 + hash11(fi * 13.0) * 3.2;
+        float dDot = length(p - vec2(sx, sy));
+        float mDot = 1.0 - smoothstep(sz * 0.4, sz * 1.4, dDot);
+        vec3 dotCol = mod(fi, 3.0) < 0.5 ? vec3(1.0, 0.910, 0.620) : vec3(0.667, 0.878, 1.0);
+        col += dotCol * (mDot * tw * 0.48 * intensity);
+    }
+
+    return col;
+}
+
 void main() {
     vec2 p = texCoord0 * VIEW;
     vec3 col;
@@ -612,8 +716,10 @@ void main() {
         col = sceneDynamax(p, Time, Extra);
     } else if (SceneId < 5.5) {
         col = sceneZMove(p, Time);
-    } else {
+    } else if (SceneId < 6.5) {
         col = sceneTera(p, Time);
+    } else {
+        col = sceneHallOfFame(p, Time, Extra);
     }
     fragColor = vec4(clamp(col, 0.0, 1.0), clamp(Opacity, 0.0, 1.0));
 }

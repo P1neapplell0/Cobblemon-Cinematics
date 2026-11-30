@@ -2,6 +2,15 @@
   "cinematic.cobblemoncinematics.badge_obtained": "BADGE OBTAINED",
   "cinematic.cobblemoncinematics.dynamax": "DYNAMAX",
   "cinematic.cobblemoncinematics.gigantamax": "GIGANTAMAX",
+  "cinematic.cobblemoncinematics.hall_of_fame.certified": "CERTIFIED",
+  "cinematic.cobblemoncinematics.hall_of_fame.champion": "CHAMPION  %s",
+  "cinematic.cobblemoncinematics.hall_of_fame.congrats": "CONGRATULATIONS!  ·  HALL OF FAME",
+  "cinematic.cobblemoncinematics.hall_of_fame.date": "INDUCTED DATE",
+  "cinematic.cobblemoncinematics.hall_of_fame.ot": "TRAINER / OT",
+  "cinematic.cobblemoncinematics.hall_of_fame.recording": "RECORDING CHAMPION PARTY · %s / %s",
+  "cinematic.cobblemoncinematics.hall_of_fame.ribbon": "CHAMPION RIBBON",
+  "cinematic.cobblemoncinematics.hall_of_fame.sanctuary": "POKÉMON LEAGUE · SANCTUARY",
+  "cinematic.cobblemoncinematics.hall_of_fame.welcome": "WELCOME TO THE HALL OF FAME",
   "cinematic.cobblemoncinematics.mega_evolution": "MEGA EVOLUTION",
   "cinematic.cobblemoncinematics.terastalization": "TERASTALLIZATION",
   "cinematic.cobblemoncinematics.wild_encounter": "A wild %s appeared!",
@@ -11,5 +20,7 @@
   "message.cobblemoncinematics.battle_camera.disabled": "Battle camera disabled",
   "message.cobblemoncinematics.battle_camera.enabled": "Battle camera enabled",
   "message.cobblemoncinematics.battle_camera.hint": "Press [%s] to toggle the battle camera",
-  "screen.cobblemoncinematics.badge_cinematic": "Badge obtained"
+  "message.cobblemoncinematics.hall_of_fame.empty_party": "Your party is empty. Add Pokémon to your party or pass species IDs.",
+  "screen.cobblemoncinematics.badge_cinematic": "Badge obtained",
+  "screen.cobblemoncinematics.hall_of_fame": "Hall of Fame"
 }

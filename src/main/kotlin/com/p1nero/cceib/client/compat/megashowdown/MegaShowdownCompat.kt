@@ -1,6 +1,7 @@
 package com.p1nero.cceib.client.compat.megashowdown
 
 import com.p1nero.cceib.CobblemonCinematicsMod
+import com.p1nero.cceib.client.render.CinematicEffects
 import net.minecraft.network.chat.Component
 import net.neoforged.fml.ModList
 import net.neoforged.neoforge.common.NeoForge
@@ -22,6 +23,8 @@ object MegaShowdownCompat {
     }
 
     fun isPlaying(): Boolean = MegaShowdownCinematicManager.isPlaying()
+
+    fun activeScene(): CinematicEffects.Scene? = MegaShowdownCinematicManager.activeScene()
 
     fun debugPlay(kind: String, pokemonId: String? = null): Boolean =
         MegaShowdownCinematicManager.debugPlay(kind, pokemonId)

@@ -4,5 +4,29 @@
     "sounds": [
       "cobblemoncinematics:badge_get"
     ]
+  },
+  "hof_open": {
+    "category": "player",
+    "sounds": [
+      "cobblemoncinematics:hof_open"
+    ]
+  },
+  "hof_ball": {
+    "category": "player",
+    "sounds": [
+      "cobblemoncinematics:hof_ball"
+    ]
+  },
+  "hof_solo": {
+    "category": "player",
+    "sounds": [
+      "cobblemoncinematics:hof_solo"
+    ]
+  },
+  "hof_finale": {
+    "category": "player",
+    "sounds": [
+      "cobblemoncinematics:hof_finale"
+    ]
   }
 }

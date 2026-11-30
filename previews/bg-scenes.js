@@ -1143,6 +1143,10 @@ function drawTeraScene(c, s, t, state, thumb) {
 /* --------------------------------------------------------------------------
  * MASTER RENDER PIPELINE (Camera impact bump, impact flash, clean slash exit)
  * -------------------------------------------------------------------------- */
+if (window.HallOfFameScene) {
+  SCENES.push(window.HallOfFameScene.SCENE_DEF);
+}
+
 const DRAWERS = {
   trainer: drawTrainerScene,
   wild: drawWildScene,
@@ -1151,6 +1155,7 @@ const DRAWERS = {
   dynamax: drawDynamaxScene,
   zmove: drawZMoveScene,
   tera: drawTeraScene,
+  hall_of_fame: (c, s, t, state, thumb) => window.HallOfFameScene.drawHallOfFameScene(c, s, t, state, thumb),
 };
 
 function renderScene(canvas, scene, t, state = {}, thumb = false) {
@@ -1159,8 +1164,9 @@ function renderScene(canvas, scene, t, state = {}, thumb = false) {
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
 
-  // Crisp subtle camera shake on climax beat
-  const bump = !state.soft && !thumb ? Math.max(0, 1 - Math.abs(t - scene.hit) / 0.12) : 0;
+  // Crisp subtle camera shake on climax beat (Hall of Fame uses its own serene transitions)
+  const isHof = scene.key === 'hall_of_fame';
+  const bump = !isHof && !state.soft && !thumb ? Math.max(0, 1 - Math.abs(t - scene.hit) / 0.12) : 0;
   c.save();
   if (bump > 0) {
     const px = Math.sin(t * 210) * bump * 6;
@@ -1171,7 +1177,7 @@ function renderScene(canvas, scene, t, state = {}, thumb = false) {
   DRAWERS[scene.key](c, scene, t, state, thumb);
   c.restore();
 
-  if (!thumb) {
+  if (!thumb && !isHof) {
     // Climax white impact flash (clean, brief, mainline feel)
     const flash = !state.soft ? Math.max(0, 1 - Math.abs(t - scene.hit) / 0.085) : 0;
     if (flash > 0.01) {

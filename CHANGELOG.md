@@ -2,6 +2,32 @@
 
 All notable changes to Cobblemon Cinematics are documented here.
 
+## [1.5.0] - 2026-12-01
+
+### Added
+
+- Redesigned all seven existing cinematics (Trainer VS, Wild/Legendary Encounter, Badge Award, Mega Evolution, Dynamax / Gigantamax, Z-Power, and Terastallization) with a custom GLSL `#version 150` core backdrop shader (`cinematic_backdrop`) and a dedicated GPU vector/additive-glow canvas (`CinematicCanvas`), preserving all Pokémon 3D models, skeletal cries, player animations, and game audio cues.
+- Replaced the tilted italic `VS` graphic in Trainer VS intros with a centered, upright vector metallic `VS` crest.
+- Added a three-act mainline-inspired **Hall of Fame** cinematic (`HallOfFameRenderer`, `HallOfFameCinematicManager`, `HallOfFameCinematicScreen`) supporting 1–6 party Pokémon:
+  - **Act 1**: Celestial sanctuary dome, golden laurel title, and sequential 1–6 Poké Ball registration pedestal with rising light beams.
+  - **Act 2**: Individual party roll-call with primary-type shader tinting, soft translucent background watermark silhouette, circular spotlight dais, live 3D Pokémon cry playback, and an official registration card (Poké Ball progress pips, display name, species, level, gender, elemental type pills, OT, date, and Champion Ribbon seal).
+  - **Act 3**: Dynamic 1–6 Pokémon tiered V-formation group portrait around the local player in a celebratory Champion pose, tumbling confetti, and commemorative plaque.
+- Added public code APIs (`HallOfFameApi`, `HallOfFameCinematicManager`) and an optional NeoForge S2C payload (`HallOfFameCinematicPayload`) with no hard-coded automatic trigger. Calling without Pokémon arguments automatically uses the player's current Cobblemon party.
+- Added client debug command `/cobblemoncinematics test hall_of_fame [pokemon_1 .. pokemon_6]` (defaults to the player's current party when no species arguments are given) and integrated `HALL_OF_FAME` into `CinematicTestController`.
+- Added dedicated Hall of Fame ceremonial Ogg Vorbis audio cues (`hof_open`, `hof_ball`, `hof_solo`, `hof_finale`) matching the HTML design preview chords and pitches.
+- Added public static cinematic state API (`CinematicState.isPlayingCinematic`, `CinematicState.isPlaying()`, and `CinematicState.getActiveType()`) so other mods can detect active cinematics and hide conflicting HUDs.
+
+### Fixed
+
+- Blended the sanctuary backdrop shader back over the Act 2 background watermark Pokémon so cutout/opaque entity render layers appear as a true soft translucent ghost (~13% visibility).
+- Removed sub-rectangle scissor boxes in Hall of Fame entity rendering, added per-layer Z separation and height/width headroom scaling so oversized Pokémon and wings/tails are never clipped.
+- Fixed Hall of Fame Pokémon cries not being audible by initializing entity aspects/delegates, positioning temporary display entities at the player's coordinates for positional Bedrock sound keyframes, and falling back to species cry UI playback when an animation omits sound keyframes.
+
+### Verification
+
+- `./gradlew compileKotlin compileJava processResources jar --no-daemon` and `git diff --check` pass, producing `cobblemoncinematics-neoforge1.21.1-1.5.0.jar`.
+- Verified `cinematic_backdrop.vsh` / `cinematic_backdrop.fsh` compilation, linking, uniform binding, and offscreen rendering across all 8 scenes on OpenGL Core Profile.
+
 ## [1.4.0] - 2026-11-18
 
 - Added support for Cobblemon 1.8.x while retaining support for 1.7.3 on NeoForge for Minecraft 1.21.1; development now uses Cobblemon 1.8.4.
@@ -170,6 +196,20 @@ All notable changes to Cobblemon Cinematics are documented here.
 - Client startup was verified both with optional integrations installed and with Badge Box, Cobblemon Pokemon Badges, Mega Showdown, and Accessories excluded.
 
 ## 简体中文摘要
+
+### 1.5.0
+
+- 基于自定义 GLSL `#version 150` 核心背景着色器（`cinematic_backdrop`）与 GPU 矢量/加法辉光渲染层（`CinematicCanvas`），参考宝可梦正作全面重制 7 段原有过场背景（训练师对决、传说遭遇、徽章获得、超级进化、极巨/超极巨化、Z 招式、太晶化），完整保留所有宝可梦 3D 模型、原版骨骼吼叫、玩家动作与游戏音轨，并修正训练师 PK 界面 `VS` 字样歪斜问题。
+- 新增三幕式正作风格 **登入名人堂（Hall of Fame）** 过场动画，自适应 1–6 只队伍规模：
+  - **第一幕**：圣殿穹顶、月桂花环标题与 1–6 颗宝可梦球逐颗点亮升光的登录台。
+  - **第二幕**：宝可梦逐一登堂，背景融合主属性色相并叠加淡化大画幅背景重影、聚光登堂台、原版骨骼吼叫与右侧官方登录卡（精灵球进度灯、名称/物种/等级/性别/双属性标签、OT、日期及冠军奖章）。
+  - **第三幕**：1–6 只队伍动态阶梯 V 字队形与冠军玩家举手欢呼合影、全屏彩纸庆典与底栏冠军铭牌。
+- 预留无自动触发绑定、可供外部模组或脚本直接调用的代码接口（`HallOfFameApi`、`HallOfFameCinematicManager` 及可选服务端同步包 `HallOfFameCinematicPayload`）；不传宝可梦参数时默认读取玩家当前 Cobblemon 队伍播放。
+- 新增调试命令 `/cobblemoncinematics test hall_of_fame [宝可梦1..宝可梦6]`（不带参数直接以当前队伍播放），并接入测试控制器。
+- 配套制作并注册与 HTML 预览一致的名人堂典礼音效（`hof_open`、`hof_ball`、`hof_solo`、`hof_finale`）；新增公开静态状态接口 `CinematicState`（`isPlayingCinematic` 字段、`isPlaying()` 与 `getActiveType()` 方法），方便其他模组实时感知过场动画渲染状态。
+- 修复名人堂展示宝可梦叫声未播出的问题：补齐临时实体外观同步、Poser 委托初始化与玩家坐标对齐（避免 Bedrock 声音关键帧在世界原点衰减），并在缺失声音关键帧时自动回退播放物种叫声。
+- 修复名人堂第二幕背景重影因实体 Cutout 渲染层忽略透明通道而淡化不足的问题，改为着色器圣殿幕纱二次混合实现柔和透明重影；取消模型局部裁剪框并加入分层深度隔离与宽高净空缩放，避免超大模型或翅膀尾巴被裁切。
+- `./gradlew build --no-daemon`、`git diff --check` 与 OpenGL Core Profile 全 8 场景着色器编译及离屏渲染验证通过。
 
 ### 1.4.0
 

@@ -1,5 +1,7 @@
 package com.p1nero.cceib.client.battle
 
+import com.p1nero.cceib.api.CinematicState
+
 import com.cobblemon.mod.common.client.CobblemonClient
 import com.cobblemon.mod.common.CobblemonEntities
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
@@ -105,6 +107,7 @@ object BattleIntroController {
         )
         delayedSounds.clear()
         playIntroAudio(isWild)
+        CinematicState.refresh()
         return true
     }
 
@@ -430,6 +433,8 @@ object BattleIntroController {
     }
 
     fun isPlaying(): Boolean = active != null
+
+    fun isPlayingWild(): Boolean = active?.isWild == true
 
     private fun playIntroAudio(isWild: Boolean) {
         val cues = if (isWild) {

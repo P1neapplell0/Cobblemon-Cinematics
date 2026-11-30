@@ -12,11 +12,18 @@ import java.util.function.Supplier
 object ModSounds {
     private val sounds = DeferredRegister.create(Registries.SOUND_EVENT, CobblemonCinematicsMod.ID)
 
-    val BADGE_GET: DeferredHolder<SoundEvent, SoundEvent> = sounds.register("badge_get", Supplier {
-        SoundEvent.createVariableRangeEvent(
-            ResourceLocation.fromNamespaceAndPath(CobblemonCinematicsMod.ID, "badge_get"),
-        )
-    })
+    val BADGE_GET: DeferredHolder<SoundEvent, SoundEvent> = registerSound("badge_get")
+    val HOF_OPEN: DeferredHolder<SoundEvent, SoundEvent> = registerSound("hof_open")
+    val HOF_BALL: DeferredHolder<SoundEvent, SoundEvent> = registerSound("hof_ball")
+    val HOF_SOLO: DeferredHolder<SoundEvent, SoundEvent> = registerSound("hof_solo")
+    val HOF_FINALE: DeferredHolder<SoundEvent, SoundEvent> = registerSound("hof_finale")
+
+    private fun registerSound(name: String): DeferredHolder<SoundEvent, SoundEvent> =
+        sounds.register(name, Supplier {
+            SoundEvent.createVariableRangeEvent(
+                ResourceLocation.fromNamespaceAndPath(CobblemonCinematicsMod.ID, name),
+            )
+        })
 
     fun register(modBus: IEventBus) {
         sounds.register(modBus)

@@ -228,7 +228,7 @@ button[hidden]{display:none}
     <span class="badge-dot">VS</span>
     <span>Cobblemon Cinematics · 过场背景重制预览</span>
   </div>
-  <span class="pill">7 SCENES · 宝可梦正作风格 · 模型/吼叫原样保留</span>
+  <span class="pill">8 SCENES · 宝可梦正作风格 · 模型/吼叫原样保留</span>
 </header>
 
 <main class="wrap">
@@ -260,6 +260,7 @@ button[hidden]{display:none}
             <button type="button" class="ctl" id="speed">1×</button>
             <button type="button" class="ctl" id="sound" aria-pressed="true">音效开</button>
             <button type="button" class="ctl" id="form" aria-pressed="true" hidden>超极巨</button>
+            <button type="button" class="ctl" id="partyCount" aria-pressed="true" hidden>队伍：6 只</button>
             <div class="tools">
               <button type="button" class="ctl" id="soft" aria-pressed="false">减弱闪震</button>
               <button type="button" class="ctl" id="full">全屏</button>
@@ -276,14 +277,14 @@ button[hidden]{display:none}
           <p id="noteText"></p>
         </div>
         <div class="keys">
-          <kbd>Space</kbd> 播放/暂停 · <kbd>R</kbd> 重播 · <kbd>←</kbd><kbd>→</kbd> 步进 · <kbd>1</kbd>–<kbd>7</kbd> 切场
+          <kbd>Space</kbd> 播放/暂停 · <kbd>R</kbd> 重播 · <kbd>←</kbd><kbd>→</kbd> 步进 · <kbd>1</kbd>–<kbd>8</kbd> 切场
         </div>
       </div>
     </section>
 
     <aside class="card">
       <div class="card-head">
-        <strong style="font-size:13px">全部过场动画 (7)</strong>
+        <strong style="font-size:13px">全部过场动画 (8)</strong>
         <span style="font:600 11px/1 var(--mono);color:var(--muted)">1200×675</span>
       </div>
       <div class="clips" id="clips"></div>
@@ -295,6 +296,7 @@ button[hidden]{display:none}
 <script src="./media/audio.js"></script>
 <script src="./model-renderer.js"></script>
 <script src="./bg-helpers.js"></script>
+<script src="./bg-hall-of-fame.js"></script>
 <script src="./bg-scenes.js"></script>
 <script>
 'use strict';
@@ -311,6 +313,7 @@ for (const s of SCENES) {
 
 const state = {
   gmax: true,
+  hofCount: 6,
   soft: matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 
@@ -334,6 +337,7 @@ audio.volume = 0.72;
 
 function startAudio() {
   audio.pause();
+  if (SCENES[idx].key === 'hall_of_fame') { window.HallOfFameScene?.audio.reset(); return; }
   if (!soundEnabled || !soundTracks[SCENES[idx].key]?.length) return;
   audio.playbackRate = speed;
   audio.preservesPitch = true;
@@ -392,7 +396,8 @@ function animate(now) {
   const s = SCENES[idx];
   if (last) t = Math.min(s.dur, t + Math.min(0.1, (now - last) / 1000) * speed);
   last = now;
-  if (!audio.paused && Math.abs(audio.currentTime - t) > 0.16) audio.currentTime = t;
+  if (s.key === 'hall_of_fame') window.HallOfFameScene?.audio.tick(t, state.hofCount, soundEnabled);
+  else if (!audio.paused && Math.abs(audio.currentTime - t) > 0.16) audio.currentTime = t;
   update();
   if (t >= s.dur) pause();
   else rafId = requestAnimationFrame(animate);
@@ -427,7 +432,12 @@ function select(i) {
   $('swatch').style.background = s.color;
   $('swatch').style.boxShadow = `0 0 12px ${s.color}`;
   $('form').hidden = s.key !== 'dynamax';
-  audio.src = `media/${s.key}.mp3`;
+  $('partyCount').hidden = s.key !== 'hall_of_fame';
+  if (s.key === 'hall_of_fame' && window.HallOfFameScene) {
+    Object.assign(s, window.HallOfFameScene.getMetrics(state.hofCount));
+  } else {
+    audio.src = `media/${s.key}.mp3`;
+  }
   poster = true;
   t = s.still;
   seek.max = Math.round(s.dur * 1000);
@@ -472,6 +482,14 @@ $('form').addEventListener('click', () => {
   refreshThumbs();
   update();
 });
+$('partyCount').addEventListener('click', () => {
+  state.hofCount = state.hofCount >= 6 ? 1 : state.hofCount + 1;
+  $('partyCount').textContent = `队伍：${state.hofCount} 只`;
+  if (SCENES[idx].key === 'hall_of_fame') {
+    select(idx);
+    refreshThumbs();
+  }
+});
 $('soft').setAttribute('aria-pressed', String(state.soft));
 $('soft').addEventListener('click', () => {
   state.soft = !state.soft;
@@ -489,12 +507,21 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     jump(t + (e.key === 'ArrowLeft' ? -0.1 : 0.1));
-  } else if (e.key >= '1' && e.key <= '7') {
+  } else if (e.key >= '1' && e.key <= '8') {
     select(Number(e.key) - 1);
   }
 });
 
-const hashMatch = (location.hash + location.search).match(/scene=([0-6])/); select(hashMatch ? Number(hashMatch[1]) : 0);
+const q = location.hash + location.search;
+const partyMatch = q.match(/party=([1-6])/);
+if (partyMatch) {
+  state.hofCount = Number(partyMatch[1]);
+  $('partyCount').textContent = `队伍：${state.hofCount} 只`;
+}
+const hashMatch = q.match(/scene=([0-7])/);
+select(hashMatch ? Number(hashMatch[1]) : 7);
+const timeMatch = q.match(/t=([0-9.]+)/);
+if (timeMatch) jump(Number(timeMatch[1]));
 refreshThumbs();
 if (models?.available) {
   models.ready.then(() => {

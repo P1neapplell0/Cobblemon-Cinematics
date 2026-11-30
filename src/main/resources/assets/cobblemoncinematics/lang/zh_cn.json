@@ -2,6 +2,15 @@
   "cinematic.cobblemoncinematics.badge_obtained": "获得徽章",
   "cinematic.cobblemoncinematics.dynamax": "极巨化",
   "cinematic.cobblemoncinematics.gigantamax": "超极巨化",
+  "cinematic.cobblemoncinematics.hall_of_fame.certified": "名人堂认证",
+  "cinematic.cobblemoncinematics.hall_of_fame.champion": "冠军  %s",
+  "cinematic.cobblemoncinematics.hall_of_fame.congrats": "CONGRATULATIONS!  ·  恭喜登入名人堂",
+  "cinematic.cobblemoncinematics.hall_of_fame.date": "登录日期",
+  "cinematic.cobblemoncinematics.hall_of_fame.ot": "训练师 / OT",
+  "cinematic.cobblemoncinematics.hall_of_fame.recording": "正在记录冠军队伍数据 · PARTY %s / %s",
+  "cinematic.cobblemoncinematics.hall_of_fame.ribbon": "名人堂冠军奖章",
+  "cinematic.cobblemoncinematics.hall_of_fame.sanctuary": "POKÉMON LEAGUE · SANCTUARY",
+  "cinematic.cobblemoncinematics.hall_of_fame.welcome": "欢 迎 登 入 名 人 堂",
   "cinematic.cobblemoncinematics.mega_evolution": "超级进化",
   "cinematic.cobblemoncinematics.terastalization": "太晶化",
   "cinematic.cobblemoncinematics.wild_encounter": "野生的%s出现了！",
@@ -11,5 +20,7 @@
   "message.cobblemoncinematics.battle_camera.disabled": "战斗镜头已关闭",
   "message.cobblemoncinematics.battle_camera.enabled": "战斗镜头已开启",
   "message.cobblemoncinematics.battle_camera.hint": "按[%s]以开关战斗运镜",
-  "screen.cobblemoncinematics.badge_cinematic": "获得徽章"
+  "message.cobblemoncinematics.hall_of_fame.empty_party": "当前队伍中没有宝可梦，请先携带宝可梦或传入物种参数。",
+  "screen.cobblemoncinematics.badge_cinematic": "获得徽章",
+  "screen.cobblemoncinematics.hall_of_fame": "登入名人堂"
 }

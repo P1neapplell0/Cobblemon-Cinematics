@@ -1,5 +1,7 @@
 package com.p1nero.cceib.client.badge
 
+import com.p1nero.cceib.api.CinematicState
+
 import com.mojang.math.Axis
 import com.p1nero.cceib.client.render.CinematicEffects
 import com.p1nero.cceib.client.render.ProceduralDraw
@@ -150,6 +152,7 @@ object BadgeCinematicManager {
 
     private fun startNext() {
         active = queue.pollFirst() ?: return
+        CinematicState.refresh()
         startedAt = System.nanoTime()
         if (ClientConfig.badgeSound.get()) {
             Minecraft.getInstance().soundManager.play(
@@ -161,6 +164,7 @@ object BadgeCinematicManager {
 
     private fun finishCurrent() {
         active = null
+        CinematicState.refresh()
         if (queue.isNotEmpty()) {
             startNext()
             return
@@ -177,6 +181,7 @@ object BadgeCinematicManager {
         queue.clear()
         active = null
         testing = false
+        CinematicState.refresh()
         val minecraft = Minecraft.getInstance()
         if (minecraft.screen is BadgeCinematicScreen) {
             minecraft.setScreen(null)
