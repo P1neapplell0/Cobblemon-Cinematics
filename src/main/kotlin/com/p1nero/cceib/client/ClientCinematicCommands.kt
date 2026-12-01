@@ -23,7 +23,7 @@ object ClientCinematicCommands {
             literal<CommandSourceStack>("cobblemoncinematics")
                 .then(
                     literal<CommandSourceStack>("test")
-                        .then(testCommand("battle_intro", CinematicTestController.Kind.BATTLE_INTRO))
+                        .then(battleIntroCommand())
                         .then(testCommand("wild", CinematicTestController.Kind.WILD))
                         .then(testCommand("badge", CinematicTestController.Kind.BADGE))
                         .then(testCommand("mega", CinematicTestController.Kind.MEGA))
@@ -42,6 +42,15 @@ object ClientCinematicCommands {
                 ),
         )
     }
+
+    private fun battleIntroCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        testCommand("battle_intro", CinematicTestController.Kind.BATTLE_INTRO)
+            .then(literal<CommandSourceStack>("doubles").executes {
+                report("battle_intro doubles", CinematicTestController.requestBattleLineup(2))
+            })
+            .then(literal<CommandSourceStack>("triples").executes {
+                report("battle_intro triples", CinematicTestController.requestBattleLineup(3))
+            })
 
     private fun testCommand(
         name: String,

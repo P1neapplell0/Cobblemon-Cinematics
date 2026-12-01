@@ -1,4 +1,6 @@
 {
+  "cinematic.cobblemoncinematics.test_ally": "队友 %s",
+  "cinematic.cobblemoncinematics.test_opponent": "对手 %s",
   "cinematic.cobblemoncinematics.badge_obtained": "获得徽章",
   "cinematic.cobblemoncinematics.dynamax": "极巨化",
   "cinematic.cobblemoncinematics.gigantamax": "超极巨化",

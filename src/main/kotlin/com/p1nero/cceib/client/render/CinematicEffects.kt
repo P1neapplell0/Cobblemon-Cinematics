@@ -1,6 +1,5 @@
 package com.p1nero.cceib.client.render
 
-import com.mojang.blaze3d.systems.RenderSystem
 import com.p1nero.cceib.client.render.CinematicCanvas.Companion.H
 import com.p1nero.cceib.client.render.CinematicCanvas.Companion.TAU
 import com.p1nero.cceib.client.render.CinematicCanvas.Companion.W
@@ -183,6 +182,7 @@ object CinematicEffects {
         val halfW = w * 0.5f
         val halfH = heightPx * 0.5f
         val wedgeW = 14f
+        val iconX = cx - halfW + skewPx + wedgeW + 26f
 
         CinematicCanvas.draw(graphics, opacity) {
             // Soft drop shadow
@@ -240,45 +240,37 @@ object CinematicEffects {
             line(cx - halfW, cy + halfH, cx + halfW - skewPx, cy + halfH, 1.6f, argb(style.accent, 0.55f))
 
             // Scene icon on the left side of the banner
-            val ix = cx - halfW + skewPx + wedgeW + 26f
-            drawBannerIcon(style, ix, cy, t)
+            drawBannerIcon(style, iconX, cy, t)
         }
 
-        // Draw crisp scaled Minecraft text cleanly on top of the banner & 3D models
         val font = Minecraft.getInstance().font
         val screenW = graphics.guiWidth()
         val screenH = graphics.guiHeight()
         val fit = min(screenW / W, screenH / H)
-        val textCenterX = ((cx + 14f) / W * screenW).toInt()
-        val maxTextW = ((w - skewPx * 2f - 76f) / W * screenW).toInt().coerceAtLeast(32)
+        val textLeft = (iconX + 22f) / W * screenW
+        val textRight = (cx + halfW - skewPx - 8f) / W * screenW
+        val textCenterX = ((textLeft + textRight) * 0.5f).toInt()
+        val maxTextW = (textRight - textLeft).toInt()
 
-        graphics.flush()
-        graphics.pose().pushPose()
-        RenderSystem.disableDepthTest()
-        try {
-            if (subtitle != null) {
-                val subY = ((cy - halfH + 10f) / H * screenH).toInt()
-                val titleY = ((cy - halfH + 30f) / H * screenH).toInt()
-                ProceduralDraw.drawCenteredScaledString(
-                    graphics, font, subtitle, textCenterX, subY,
-                    argb(style.subCol, opacity), maxTextW, fit * 1.48f,
-                )
-                ProceduralDraw.drawCenteredScaledString(
-                    graphics, font, title, textCenterX, titleY,
-                    argb(0xFFFFFF, opacity), maxTextW, fit * 2.95f,
-                )
-            } else {
-                val titleY = ((cy - 13f) / H * screenH).toInt()
-                ProceduralDraw.drawCenteredScaledString(
-                    graphics, font, title, textCenterX, titleY,
-                    argb(0xFFFFFF, opacity), maxTextW, fit * 3.0f,
-                )
-            }
-            graphics.flush()
-        } finally {
-            RenderSystem.enableDepthTest()
-            graphics.pose().popPose()
+        if (subtitle != null) {
+            val subY = ((cy - halfH + 10f) / H * screenH).toInt()
+            val titleY = ((cy - halfH + 30f) / H * screenH).toInt()
+            ProceduralDraw.drawCenteredScaledString(
+                graphics, font, subtitle, textCenterX, subY,
+                argb(style.subCol, opacity), maxTextW, fit * 1.48f, overlay = true,
+            )
+            ProceduralDraw.drawCenteredScaledString(
+                graphics, font, title, textCenterX, titleY,
+                argb(0xFFFFFF, opacity), maxTextW, fit * 2.95f, overlay = true,
+            )
+        } else {
+            val titleY = ((cy - 13f) / H * screenH).toInt()
+            ProceduralDraw.drawCenteredScaledString(
+                graphics, font, title, textCenterX, titleY,
+                argb(0xFFFFFF, opacity), maxTextW, fit * 3.0f, overlay = true,
+            )
         }
+        graphics.flush()
     }
 
     /** Backwards-compatible title overload delegating to banner(). */

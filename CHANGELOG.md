@@ -2,6 +2,16 @@
 
 All notable changes to Cobblemon Cinematics are documented here.
 
+## [1.5.1]
+
+### Fixed
+
+- Trainer VS intros now show both sides' trainer lineups, with space for up to three trainers per side. Nameplate text draws in front of the models and scales to fit long names.
+
+### Added
+
+- Added `/cobblemoncinematics test battle_intro doubles` and `/cobblemoncinematics test battle_intro triples` to preview two or three trainers per side.
+
 ## [1.5.0] - 2026-12-01
 
 ### Added
@@ -196,6 +206,11 @@ All notable changes to Cobblemon Cinematics are documented here.
 - Client startup was verified both with optional integrations installed and with Badge Box, Cobblemon Pokemon Badges, Mega Showdown, and Accessories excluded.
 
 ## 简体中文摘要
+
+### 1.5.1
+
+- 修复多训练师对战开场的排位，PK 画面展示双方训练师，每侧最多三名。名牌文字绘制在模型上方，长名字会缩放至名牌内。
+- 新增 `/cobblemoncinematics test battle_intro doubles` 和 `/cobblemoncinematics test battle_intro triples`，分别预览双方各两名和各三名训练师的阵容。
 
 ### 1.5.0
 

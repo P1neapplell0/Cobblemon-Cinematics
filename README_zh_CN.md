@@ -90,6 +90,8 @@ itemMatchers = [
 
 ```text
 /cobblemoncinematics test battle_intro
+/cobblemoncinematics test battle_intro doubles
+/cobblemoncinematics test battle_intro triples
 /cobblemoncinematics test wild
 /cobblemoncinematics test badge
 /cobblemoncinematics test mega
@@ -99,7 +101,7 @@ itemMatchers = [
 /cobblemoncinematics test all
 ```
 
-训练师开场、野生遭遇和特殊机制命令支持可选的宝可梦物种 ID。默认演示路卡利欧对阵本地训练师、野生超梦、超级路卡利欧、超极巨耿鬼、皮卡丘和一般属性太晶伊布。用 `/cobblemoncinematics test dynamax cobblemon:gengar` 对比普通极巨化。徽章测试使用临时下界之星，`all` 依次播放七段。测试命令绕过功能开关，Mega Showdown 提供变身模型并启用对应的真实战斗触发。
+双打和三打命令会分别播放双方各两名、各三名训练师的固定阵容。野生遭遇和特殊机制命令支持可选的宝可梦物种 ID，默认演示野生超梦、超级路卡利欧、超极巨耿鬼、皮卡丘和一般属性太晶伊布。用 `/cobblemoncinematics test dynamax cobblemon:gengar` 对比普通极巨化。徽章测试使用临时下界之星，`all` 依次播放七段。测试命令绕过功能开关，Mega Showdown 提供变身模型并启用对应的真实战斗触发。
 
 ## 构建
 

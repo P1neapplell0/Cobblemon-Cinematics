@@ -1,9 +1,8 @@
 package com.p1nero.cceib.client.battle
 
-import com.p1nero.cceib.api.CinematicState
-
 import com.cobblemon.mod.common.client.CobblemonClient
 import com.cobblemon.mod.common.CobblemonEntities
+import com.cobblemon.mod.common.api.battles.model.actor.ActorType
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.client.entity.PokemonClientDelegate
 import com.cobblemon.mod.common.client.battle.ClientBattle
@@ -14,6 +13,8 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.client.render.models.blockbench.animation.ActiveAnimation
 import com.cobblemon.mod.common.client.render.models.blockbench.animation.PrimaryAnimation
+import com.mojang.authlib.GameProfile
+import com.p1nero.cceib.api.CinematicState
 import com.p1nero.cceib.client.CinematicTestScreen
 import com.p1nero.cceib.client.audio.CinematicSoundPlayer
 import com.p1nero.cceib.client.render.CinematicEffects
@@ -22,6 +23,7 @@ import com.p1nero.cceib.config.ClientConfig
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.client.player.RemotePlayer
 import net.minecraft.client.resources.sounds.SoundInstance
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
@@ -62,28 +64,65 @@ object BattleIntroController {
 
     fun debugStandalone(wild: Boolean = false, pokemonId: String? = null): Boolean {
         val player = Minecraft.getInstance().player ?: return false
-        val level = Minecraft.getInstance().level ?: return false
-        val species = pokemonId?.let(ResourceLocation::tryParse)?.let(PokemonSpecies::getByIdentifier)
-            ?: PokemonSpecies.getByName(if (wild) "mewtwo" else "lucario")
-        val example = species?.let {
-            val pokemon = Pokemon().apply { this.species = it }
-            PokemonEntity(level, pokemon, CobblemonEntities.POKEMON).also { entity ->
-                (entity.delegate as? PokemonClientDelegate)?.initialize(entity)
-                entity.setPos(player.x, player.y, player.z)
-            }
-        }
+        val example = if (wild) pokemonId?.let(::debugPokemon) ?: debugPokemon("mewtwo") else null
         if (wild && example == null) return false
-        val opponent = if (wild) example ?: return false else player
+        val opponent = example?.takeIf { wild } ?: player
         active = Intro(
             listOf(ParticipantPresentation(opponent.uuid, opponent.name)),
             System.nanoTime(),
             isWild = wild,
-            debugOpponent = if (wild) opponent else null,
-            debugAlly = if (wild) null else example,
+            debugOpponent = opponent.takeIf { wild },
         )
         delayedSounds.clear()
         playIntroAudio(isWild = wild)
         return true
+    }
+
+    fun debugLineup(size: Int): Boolean {
+        val minecraft = Minecraft.getInstance()
+        val player = minecraft.player ?: return false
+        val level = minecraft.level ?: return false
+        if (size !in 2..MAX_RENDERED_TRAINERS) return false
+
+        fun demoTrainer(index: Int, allied: Boolean): ParticipantPresentation {
+            val profileId = UUID(0L, (if (allied) 10 else 20) + index.toLong())
+            val key = if (allied) "test_ally" else "test_opponent"
+            val entity = RemotePlayer(level, GameProfile(profileId, if (allied) "Ally$index" else "Rival$index"))
+            return ParticipantPresentation(
+                entity.uuid,
+                Component.translatable("cinematic.cobblemoncinematics.$key", index),
+                displayEntity = entity,
+            )
+        }
+
+        val allies = listOf(ParticipantPresentation(player.uuid, player.displayName ?: player.name)) +
+            (2..size).map { demoTrainer(it, allied = true) }
+        val opponents = (1..size).map { demoTrainer(it, allied = false) }
+        active = Intro(
+            opponents,
+            System.nanoTime(),
+            isWild = false,
+            alliedLineup = allies,
+        )
+        delayedSounds.clear()
+        playIntroAudio(isWild = false)
+        CinematicState.refresh()
+        return true
+    }
+
+    private fun debugPokemon(id: String): PokemonEntity? {
+        val speciesId = ResourceLocation.tryParse(if (':' in id) id else "cobblemon:$id") ?: return null
+        val species = PokemonSpecies.getByIdentifier(speciesId) ?: return null
+        val pokemon = Pokemon().apply { this.species = species }
+        val minecraft = Minecraft.getInstance()
+        val level = minecraft.level ?: return null
+        val player = minecraft.player ?: return null
+        return PokemonEntity(level, pokemon, CobblemonEntities.POKEMON).also { entity ->
+            entity.entityData.set(PokemonEntity.ASPECTS, pokemon.aspects)
+            entity.entityData.set(PokemonEntity.HIDE_LABEL, true)
+            (entity.delegate as? PokemonClientDelegate)?.initialize(entity)
+            entity.setPos(player.x, player.y, player.z)
+        }
     }
 
     fun stopTest() {
@@ -95,15 +134,23 @@ object BattleIntroController {
         lastBattleId = battle.battleId
 
         val isWild = battle.isPvW
-        val opponents = if (isWild) findWildPokemon(battle) else findTrainerPresentations(battle)
+        val playerId = Minecraft.getInstance().player?.uuid
+        val playerSide = battle.sides.firstOrNull { side -> side.actors.any { it.uuid == playerId } } ?: battle.side1
+        val allyActors = playerSide.actors.distinctBy { it.uuid }
+        val opponentActors = battle.sides.firstOrNull { it !== playerSide }?.actors.orEmpty().distinctBy { it.uuid }
+        val opponents = if (isWild) findWildPokemon(opponentActors) else findTrainerPresentations(opponentActors)
         if (opponents.isEmpty()) return false
+
+        val alliedLineup = if (!isWild && (allyActors.size > 1 || opponents.size > 1)) {
+            findTrainerPresentations(allyActors, filterNpcs = false)
+        } else null
 
         active = Intro(
             opponents,
             System.nanoTime(),
             isWild,
-            playerPokemonId = battle.sides.flatMap { it.actors }.firstOrNull { it.uuid == Minecraft.getInstance().player?.uuid }
-                ?.activePokemon?.firstNotNullOfOrNull { it.battlePokemon?.uuid },
+            playerActor = allyActors.firstOrNull { it.uuid == playerId },
+            alliedLineup = alliedLineup,
         )
         delayedSounds.clear()
         playIntroAudio(isWild)
@@ -177,41 +224,38 @@ object BattleIntroController {
             CinematicEffects.withImpactShake(graphics, scene, elapsed) {
                 CinematicEffects.backdrop(graphics, scene, elapsed, alpha)
 
-                // Trainer battles show the actual player on the left. The player's active Pokémon
-                // is used only for the synchronized cry cue below, not as the left-side opponent.
                 val ally = if (intro.isWild) null else minecraft.player
-                ally?.let {
-                    val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
-                    renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
-                        (min(width, height) * 0.39f * exit).roundToInt(), 0f, elapsed, it, useTrainerPose = false)
-                }
-                intro.opponents.forEachIndexed { index, presentation ->
-                    val localElapsed = elapsed - index * DOUBLE_INTRO_STAGGER_MS
-                    val opponent = (intro.debugOpponent ?: findParticipantEntity(presentation.entityId, intro.isWild)) ?: return@forEachIndexed
-                    if (!intro.isWild && opponent is NPCEntity && localElapsed >= 0L && !presentation.ballAnimationStarted) {
-                        opponent.playAnimation(
-                            NPCEntity.SEND_OUT_ANIMATION,
-                            listOf("v.actioning_pokemon_ball='cobblemon:poke_ball';"),
-                        )
-                        presentation.ballAnimationStarted = true
+                val alliedLineup = intro.alliedLineup
+                if (alliedLineup != null) {
+                    renderLineupSide(graphics, alliedLineup, elapsed, exit, leftSide = true)
+                    renderLineupSide(graphics, intro.opponents, elapsed, exit, leftSide = false)
+                } else {
+                    ally?.let {
+                        val slide = ((1f - ProceduralDraw.easeOutBack(elapsed / 700f)) * width * 0.52f).roundToInt()
+                        renderParticipant(graphics, width / 24 - slide, width / 2 - slide, (height * 0.96f).roundToInt(),
+                            (min(width, height) * 0.39f * exit).roundToInt(), 0f, elapsed, it, useTrainerPose = false)
                     }
-                    val entrance = ProceduralDraw.easeOutBack((localElapsed - 80L) / 680f)
-                    val slide = ((1f - entrance) * width * 0.56f).roundToInt()
-                    val poseBeat = if (!intro.isWild && localElapsed in 1_000L..1_800L) {
-                        sin((localElapsed - 1_000L) / 800.0 * PI).toFloat()
-                    } else 0f
-                    val groupLeft = if (intro.isWild) width / 8 else width / 2
-                    val groupRight = if (intro.isWild) width * 7 / 8 else width
-                    val lane = (groupRight - groupLeft) / count
-                    val modelLeft = groupLeft + index * lane
-                    if (localElapsed >= 0L && exit > 0f) {
-                        val soloWild = intro.isWild && count == 1
-                        val offset = if (soloWild) 0 else slide
-                        val size = (if (count == 1) 0.47f else 0.34f) + poseBeat * 0.04f
-                        val reveal = if (soloWild) entrance else 1f
-                        renderParticipant(graphics, modelLeft + offset, modelLeft + lane + offset, (height * 0.94f).roundToInt(),
-                            (min(width, height) * size * exit * reveal).roundToInt(),
-                            poseBeat, localElapsed, opponent, useTrainerPose = !intro.isWild)
+                    intro.opponents.forEachIndexed { index, presentation ->
+                        val localElapsed = elapsed - index * INTRO_STAGGER_MS
+                        val opponent = intro.debugOpponent ?: findParticipantEntity(presentation.entityId, intro.isWild)
+                            ?: presentation.displayEntity ?: return@forEachIndexed
+                        if (!intro.isWild && localElapsed >= 0L) startTrainerAnimation(presentation, opponent)
+                        val entrance = ProceduralDraw.easeOutBack((localElapsed - 80L) / 680f)
+                        val slide = ((1f - entrance) * width * 0.56f).roundToInt()
+                        val poseBeat = if (intro.isWild) 0f else trainerPoseBeat(localElapsed)
+                        val groupLeft = if (intro.isWild) width / 8 else width / 2
+                        val groupRight = if (intro.isWild) width * 7 / 8 else width
+                        val lane = (groupRight - groupLeft) / count
+                        val modelLeft = groupLeft + index * lane
+                        if (localElapsed >= 0L && exit > 0f) {
+                            val soloWild = intro.isWild && count == 1
+                            val offset = if (soloWild) 0 else slide
+                            val size = (if (count == 1) 0.47f else 0.34f) + poseBeat * 0.04f
+                            val reveal = if (soloWild) entrance else 1f
+                            renderParticipant(graphics, modelLeft + offset, modelLeft + lane + offset, (height * 0.94f).roundToInt(),
+                                (min(width, height) * size * exit * reveal).roundToInt(),
+                                poseBeat, localElapsed, opponent, useTrainerPose = !intro.isWild)
+                        }
                     }
                 }
 
@@ -222,11 +266,7 @@ object BattleIntroController {
                 CinematicEffects.foreground(graphics, scene, elapsed, alpha)
 
                 if (intro.isWild) {
-                    val names = Component.empty()
-                    intro.opponents.forEachIndexed { i, opponent ->
-                        if (i != 0) names.append(" / ")
-                        names.append(opponent.name)
-                    }
+                    val names = participantNames(intro.opponents)
                     val wildBannerAlpha = alpha * ProceduralDraw.easeOutCubic(((elapsed - 820L) / 360f).coerceIn(0f, 1f))
                     CinematicEffects.banner(
                         graphics = graphics,
@@ -243,13 +283,15 @@ object BattleIntroController {
                 } else {
                     CinematicEffects.vsMark(graphics, elapsed, alpha)
                     val bannerSlide = (1f - ProceduralDraw.easeOutCubic(((elapsed - 300L) / 400f).coerceIn(0f, 1f))) * 0.05f
-                    ally?.let {
+                    val bannerWidth = if (alliedLineup != null) 0.34f else 0.31f
+                    val allyNames = alliedLineup?.let(::participantNames) ?: ally?.let { it.displayName ?: it.name }
+                    if (allyNames != null) {
                         CinematicEffects.banner(
                             graphics = graphics,
                             style = CinematicEffects.BannerStyle.VS_LEFT,
                             centerXNorm = 0.221f - bannerSlide,
-                            widthNorm = 0.31f,
-                            title = it.displayName ?: it.name,
+                            widthNorm = bannerWidth,
+                            title = allyNames,
                             subtitle = null,
                             opacity = titleAlpha,
                             elapsed = elapsed,
@@ -257,16 +299,12 @@ object BattleIntroController {
                             heightPx = 66f,
                         )
                     }
-                    val names = Component.empty()
-                    intro.opponents.forEachIndexed { i, opponent ->
-                        if (i != 0) names.append(" / ")
-                        names.append(opponent.name)
-                    }
+                    val names = participantNames(intro.opponents)
                     CinematicEffects.banner(
                         graphics = graphics,
                         style = CinematicEffects.BannerStyle.VS_RIGHT,
                         centerXNorm = 0.779f + bannerSlide,
-                        widthNorm = 0.31f,
+                        widthNorm = bannerWidth,
                         title = names,
                         subtitle = null,
                         opacity = titleAlpha,
@@ -289,9 +327,88 @@ object BattleIntroController {
         }
     }
 
+    private fun renderLineupSide(
+        graphics: GuiGraphics,
+        trainers: List<ParticipantPresentation>,
+        elapsed: Long,
+        exit: Float,
+        leftSide: Boolean,
+    ) {
+        val width = graphics.guiWidth()
+        val height = graphics.guiHeight()
+        val direction = if (leftSide) -1f else 1f
+        val sideStart = width * if (leftSide) 0.035f else 0.585f
+        val sideWidth = width * 0.38f
+
+        val trainerLaneWidth = sideWidth / trainers.size.coerceAtLeast(1)
+        trainers.forEachIndexed { index, trainer ->
+            val localElapsed = elapsed - index * INTRO_STAGGER_MS
+            if (localElapsed <= 0L) return@forEachIndexed
+            val entity = findEntity(trainer.entityId) ?: trainer.displayEntity ?: return@forEachIndexed
+            startTrainerAnimation(trainer, entity)
+            val slide = direction * width * 0.48f * (1f - ProceduralDraw.easeOutBack(localElapsed / 700f))
+            val centerX = sideStart + (index + 0.5f) * trainerLaneWidth + slide
+            renderLineupModel(
+                graphics, entity, centerX, height * 0.89f, trainerLaneWidth, height * 0.68f, exit,
+                zOffset = 20f + index * 10f,
+                yaw = direction * 0.28f,
+                poseBeat = trainerPoseBeat(localElapsed),
+                elapsed = localElapsed,
+            )
+        }
+    }
+
+    private fun renderLineupModel(
+        graphics: GuiGraphics,
+        entity: LivingEntity,
+        centerX: Float,
+        footY: Float,
+        laneWidth: Float,
+        maxHeight: Float,
+        reveal: Float,
+        zOffset: Float,
+        yaw: Float,
+        poseBeat: Float,
+        elapsed: Long,
+    ) {
+        val entityHeight = entity.bbHeight.coerceAtLeast(0.45f)
+        val entityWidth = entity.bbWidth.coerceAtLeast(0.45f)
+        val fit = min(laneWidth * 0.68f / entityWidth, maxHeight / entityHeight)
+        val entityScale = entity.scale.coerceAtLeast(0.1f)
+        val scale = (fit * reveal * entityScale).roundToInt()
+        if (scale < 1) return
+
+        // Use the screen as the scissor. Model geometry can extend beyond its hitbox and lane.
+        val width = graphics.guiWidth()
+        val height = graphics.guiHeight()
+        val centerY = footY - entityHeight * 0.5f * scale / entityScale
+        graphics.pose().pushPose()
+        try {
+            graphics.pose().translate(centerX - width * 0.5f, centerY - height * 0.5f, zOffset)
+            graphics.pose().scale(1f, 1f, 0.06f)
+            withTrainerPose(entity, true, poseBeat, elapsed) {
+                InventoryScreen.renderEntityInInventoryFollowsAngle(
+                    graphics, 0, 0, width, height, scale, 0f, yaw, -0.04f, entity,
+                )
+            }
+        } finally {
+            graphics.pose().popPose()
+        }
+    }
+
+    private fun startTrainerAnimation(trainer: ParticipantPresentation, entity: LivingEntity) {
+        if (entity !is NPCEntity || trainer.ballAnimationStarted) return
+        entity.playAnimation(NPCEntity.SEND_OUT_ANIMATION, listOf("v.actioning_pokemon_ball='cobblemon:poke_ball';"))
+        trainer.ballAnimationStarted = true
+    }
+
+    private fun trainerPoseBeat(elapsed: Long): Float =
+        if (elapsed in 1_000L..1_800L) sin((elapsed - 1_000L) / 800.0 * PI).toFloat() else 0f
+
     private fun tickPlayerPokemonCry(intro: Intro, elapsed: Long) {
         if (elapsed < PLAYER_POKEMON_CRY_START_MS || intro.playerPokemonCryStarted) return
-        val pokemon = findParticipantEntity(intro.playerPokemonId, true) as? PokemonEntity ?: return
+        val pokemonId = intro.playerActor?.activePokemon?.firstNotNullOfOrNull { it.battlePokemon?.uuid }
+        val pokemon = findParticipantEntity(pokemonId, true) as? PokemonEntity ?: return
         val delegate = pokemon.delegate as? PokemonClientDelegate
         val animation = delegate?.currentModel?.let {
             runCatching { it.getAnimation(delegate, "cry", delegate.runtime) }.getOrNull()
@@ -304,42 +421,40 @@ object BattleIntroController {
         intro.playerPokemonCryStarted = true
     }
 
-    private fun findOpponents(battle: ClientBattle): List<ClientBattleActor> {
-        val playerId = Minecraft.getInstance().player?.uuid ?: return emptyList()
-        val playerSide = battle.sides.firstOrNull { side -> side.actors.any { it.uuid == playerId } }
-        // An actor represents a trainer/entity, while activePokemon represents that trainer's
-        // individual send-outs. In multiplayer doubles the same actor can therefore appear more
-        // than once in packets; use the actor UUID so one trainer never becomes two intro panels.
-        return battle.sides.firstOrNull { it !== playerSide }
-            ?.actors
-            .orEmpty()
-            .distinctBy { it.uuid }
-    }
-
-    private fun findTrainerPresentations(battle: ClientBattle): List<ParticipantPresentation> =
-        findOpponents(battle)
-            .mapNotNull { opponent ->
-                val entity = findEntity(opponent.uuid)
-                val npcIdentifier = (entity as? NPCEntity)?.resourceIdentifier
-                if (entity == null && !BattleIntroFilters.allowsNpc(null)) return@mapNotNull null
-                if (entity is NPCEntity && !BattleIntroFilters.allowsNpc(npcIdentifier)) return@mapNotNull null
-
-                val opponentName = entity?.displayName?.copy()
-                    ?: opponent.displayName.copy()
-                ParticipantPresentation(
-                    opponent.uuid,
-                    opponentName,
-                )
+    private fun participantNames(participants: List<ParticipantPresentation>): Component =
+        Component.empty().apply {
+            participants.forEachIndexed { index, participant ->
+                if (index > 0) append(" / ")
+                append(participant.name)
             }
-            .take(MAX_RENDERED_TRAINERS)
+        }
 
-    private fun findWildPokemon(battle: ClientBattle): List<ParticipantPresentation> {
-        val activePokemon = findOpponents(battle)
+    private fun findTrainerPresentations(
+        actors: List<ClientBattleActor>,
+        filterNpcs: Boolean = true,
+    ): List<ParticipantPresentation> =
+        actors.mapNotNull { actor ->
+            if (actor.type == ActorType.WILD) return@mapNotNull null
+            val entity = findEntity(actor.uuid)
+            if (filterNpcs && actor.type == ActorType.NPC &&
+                !BattleIntroFilters.allowsNpc((entity as? NPCEntity)?.resourceIdentifier)
+            ) return@mapNotNull null
+
+            val fallback = if (actor.type == ActorType.PLAYER && entity == null) {
+                val minecraft = Minecraft.getInstance()
+                val profile = minecraft.connection?.getPlayerInfo(actor.uuid)?.profile
+                minecraft.level?.let { level -> profile?.let { RemotePlayer(level, it) } }
+            } else null
+            ParticipantPresentation(actor.uuid, (entity?.displayName ?: actor.displayName).copy(), fallback)
+        }.take(MAX_RENDERED_TRAINERS)
+
+    private fun findWildPokemon(actors: List<ClientBattleActor>): List<ParticipantPresentation> {
+        val activePokemon = actors
             .flatMap { it.activePokemon }
             .mapNotNull { it.battlePokemon }
             .distinctBy { it.uuid }
             .filter { BattleIntroFilters.allowsPokemon(it.species.resourceIdentifier) }
-            .take(MAX_RENDERED_TRAINERS)
+            .take(MAX_RENDERED_WILD_POKEMON)
             .map { pokemon ->
                 val pokemonName = pokemon.displayName
                 ParticipantPresentation(
@@ -349,11 +464,11 @@ object BattleIntroController {
             }
         if (activePokemon.isNotEmpty()) return activePokemon
 
-        return findOpponents(battle)
+        return actors
             .flatMap { it.pokemon }
             .distinctBy { it.uuid }
             .filter { BattleIntroFilters.allowsPokemon(it.species.resourceIdentifier) }
-            .take(MAX_RENDERED_TRAINERS)
+            .take(MAX_RENDERED_WILD_POKEMON)
             .map { pokemon ->
                 val pokemonName = pokemon.nickname ?: pokemon.species.translatedName
                 ParticipantPresentation(
@@ -363,9 +478,11 @@ object BattleIntroController {
             }
     }
 
-    private fun findEntity(uuid: UUID): LivingEntity? = Minecraft.getInstance().level
-        ?.entitiesForRendering()
-        ?.firstOrNull { it.uuid == uuid && it is LivingEntity } as? LivingEntity
+    private fun findEntity(uuid: UUID): LivingEntity? {
+        val minecraft = Minecraft.getInstance()
+        return minecraft.player?.takeIf { it.uuid == uuid }
+            ?: (minecraft.level?.entitiesForRendering()?.firstOrNull { it.uuid == uuid } as? LivingEntity)
+    }
 
     private fun findParticipantEntity(uuid: UUID?, isWild: Boolean): LivingEntity? {
         if (uuid == null) return null
@@ -394,33 +511,37 @@ object BattleIntroController {
             availableHeight * 0.72f / participant.bbHeight.coerceAtLeast(0.6f),
         ).roundToInt().coerceAtLeast(1)
         val finalScale = min(modelScale, fittedScale).coerceAtLeast(1)
+        withTrainerPose(participant, useTrainerPose, poseBeat, elapsed) {
+            InventoryScreen.renderEntityInInventoryFollowsAngle(
+                graphics, left, 0, right, height, finalScale,
+                -0.04f + poseBeat * 0.03f, 0.28f, -0.04f, participant,
+            )
+        }
+    }
+
+    private inline fun withTrainerPose(
+        participant: LivingEntity,
+        useTrainerPose: Boolean,
+        poseBeat: Float,
+        elapsed: Long,
+        render: () -> Unit,
+    ) {
+        if (!useTrainerPose || participant is NPCEntity || elapsed > 1_450L) {
+            render()
+            return
+        }
         val originalHand = participant.mainHandItem
         val originalAttackAnim = participant.attackAnim
         val originalOldAttackAnim = participant.oAttackAnim
         try {
-            if (useTrainerPose && participant !is NPCEntity && elapsed <= 1_450L) {
-                participant.setItemInHand(InteractionHand.MAIN_HAND, ItemStack(POKE_BALL_ITEM))
-                participant.attackAnim = poseBeat
-                participant.oAttackAnim = poseBeat
-            }
-            InventoryScreen.renderEntityInInventoryFollowsAngle(
-                graphics,
-                left,
-                0,
-                right,
-                height,
-                finalScale,
-                -0.04f + poseBeat * 0.03f,
-                0.28f,
-                -0.04f,
-                participant,
-            )
+            participant.setItemInHand(InteractionHand.MAIN_HAND, ItemStack(POKE_BALL_ITEM))
+            participant.attackAnim = poseBeat
+            participant.oAttackAnim = poseBeat
+            render()
         } finally {
-            if (useTrainerPose && participant !is NPCEntity) {
-                participant.setItemInHand(InteractionHand.MAIN_HAND, originalHand)
-                participant.attackAnim = originalAttackAnim
-                participant.oAttackAnim = originalOldAttackAnim
-            }
+            participant.setItemInHand(InteractionHand.MAIN_HAND, originalHand)
+            participant.attackAnim = originalAttackAnim
+            participant.oAttackAnim = originalOldAttackAnim
         }
     }
 
@@ -463,9 +584,9 @@ object BattleIntroController {
         val opponents: List<ParticipantPresentation>,
         val startTime: Long,
         val isWild: Boolean,
-        val playerPokemonId: UUID? = null,
+        val playerActor: ClientBattleActor? = null,
         val debugOpponent: LivingEntity? = null,
-        val debugAlly: PokemonEntity? = null,
+        val alliedLineup: List<ParticipantPresentation>? = null,
         var playerPokemonCryStarted: Boolean = false,
     ) {
         fun elapsedMs(): Long = (System.nanoTime() - startTime) / 1_000_000L
@@ -474,12 +595,14 @@ object BattleIntroController {
     private data class ParticipantPresentation(
         val entityId: UUID,
         val name: Component,
+        val displayEntity: LivingEntity? = null,
         var ballAnimationStarted: Boolean = false,
     )
 
     private val SOUND_MARKERS = listOf("pokeball", "poke_ball", "cry", "send", "spawn")
-    private const val MAX_RENDERED_TRAINERS = 2
-    private const val DOUBLE_INTRO_STAGGER_MS = 90L
+    private const val MAX_RENDERED_TRAINERS = 3
+    private const val MAX_RENDERED_WILD_POKEMON = 2
+    private const val INTRO_STAGGER_MS = 90L
     private const val INTRO_SOUND_GROUP = "battle_intro"
     private val POKE_BALL_ITEM by lazy {
         BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("cobblemon", "poke_ball"))

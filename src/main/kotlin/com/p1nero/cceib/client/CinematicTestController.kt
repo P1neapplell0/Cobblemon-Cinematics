@@ -32,6 +32,9 @@ object CinematicTestController {
         return request(listOf(Request(kind, pokemonId, emptyList())))
     }
 
+    fun requestBattleLineup(size: Int): Boolean =
+        request(listOf(Request(Kind.BATTLE_INTRO, null, emptyList(), battleSize = size)))
+
     fun requestHallOfFame(speciesIds: List<ResourceLocation>): Boolean {
         return request(listOf(Request(Kind.HALL_OF_FAME, null, speciesIds)))
     }
@@ -86,7 +89,11 @@ object CinematicTestController {
     }
 
     private fun start(request: Request): Boolean = when (request.kind) {
-        Kind.BATTLE_INTRO -> BattleIntroController.debugStandalone(pokemonId = request.pokemonId)
+        Kind.BATTLE_INTRO -> if (request.battleSize > 1) {
+            BattleIntroController.debugLineup(request.battleSize)
+        } else {
+            BattleIntroController.debugStandalone()
+        }
         Kind.WILD -> BattleIntroController.debugStandalone(wild = true, pokemonId = request.pokemonId)
         Kind.BADGE -> BadgeCinematicManager.debugPlay()
         Kind.MEGA -> MegaShowdownCompat.debugPlay("mega", request.pokemonId)
@@ -100,6 +107,7 @@ object CinematicTestController {
         val kind: Kind,
         val pokemonId: String?,
         val speciesIds: List<ResourceLocation>,
+        val battleSize: Int = 1,
     )
 
     private fun isPlaying(kind: Kind): Boolean = when (kind) {

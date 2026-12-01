@@ -1,4 +1,6 @@
 {
+  "cinematic.cobblemoncinematics.test_ally": "Ally %s",
+  "cinematic.cobblemoncinematics.test_opponent": "Rival %s",
   "cinematic.cobblemoncinematics.badge_obtained": "BADGE OBTAINED",
   "cinematic.cobblemoncinematics.dynamax": "DYNAMAX",
   "cinematic.cobblemoncinematics.gigantamax": "GIGANTAMAX",

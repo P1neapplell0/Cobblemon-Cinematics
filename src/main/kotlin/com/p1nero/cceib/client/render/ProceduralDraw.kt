@@ -2,6 +2,7 @@ package com.p1nero.cceib.client.render
 
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 import kotlin.math.abs
@@ -168,15 +169,32 @@ object ProceduralDraw {
         color: Int,
         maxWidth: Int,
         preferredScale: Float,
+        overlay: Boolean = false,
     ) {
         // Font treats colors with an almost-zero alpha as legacy opaque RGB colors.
         if (color ushr 24 <= 3) return
         val textWidth = max(1, font.width(text))
-        val scale = minOf(preferredScale, maxWidth.toFloat() / textWidth).coerceAtLeast(0.5f)
+        if (overlay && maxWidth <= 0) return
+        val scale = if (overlay) {
+            minOf(preferredScale, maxWidth.toFloat() / (textWidth + 2))
+        } else {
+            minOf(preferredScale, maxWidth.toFloat() / textWidth).coerceAtLeast(0.5f)
+        }
         graphics.pose().pushPose()
-        graphics.pose().translate(centerX.toFloat(), y.toFloat(), 0.0f)
-        graphics.pose().scale(scale, scale, 1.0f)
-        graphics.drawString(font, text, -textWidth / 2, 0, color, true)
-        graphics.pose().popPose()
+        try {
+            graphics.pose().translate(centerX.toFloat(), y.toFloat(), 0f)
+            graphics.pose().scale(scale, scale, 1f)
+            if (overlay) {
+                // The normal glyph render type re-enables depth testing when the buffer is drawn.
+                font.drawInBatch(
+                    text, -textWidth / 2f, 0f, color, true, graphics.pose().last().pose(),
+                    graphics.bufferSource(), Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT,
+                )
+            } else {
+                graphics.drawString(font, text, -textWidth / 2, 0, color, true)
+            }
+        } finally {
+            graphics.pose().popPose()
+        }
     }
 }

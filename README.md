@@ -90,6 +90,8 @@ These client commands can be run from chat anywhere in a loaded world. They open
 
 ```text
 /cobblemoncinematics test battle_intro
+/cobblemoncinematics test battle_intro doubles
+/cobblemoncinematics test battle_intro triples
 /cobblemoncinematics test wild
 /cobblemoncinematics test badge
 /cobblemoncinematics test mega
@@ -99,7 +101,7 @@ These client commands can be run from chat anywhere in a loaded world. They open
 /cobblemoncinematics test all
 ```
 
-The battle intro, wild encounter, and gimmick commands accept an optional species ID. The default examples are Lucario vs. the local Trainer, wild Mewtwo, Mega Lucario, Gigantamax Gengar, Pikachu, and Normal-type Tera Eevee. To compare regular Dynamax, run `/cobblemoncinematics test dynamax cobblemon:gengar`. The badge command uses a temporary Nether Star and `all` plays all seven scenes. The test commands bypass feature toggles. Mega Showdown supplies the transformation models and enables the corresponding automatic battle triggers.
+The doubles and triples commands show preset lineups of two or three trainers per side. The wild encounter and gimmick commands accept an optional species ID. The default Pokémon examples are wild Mewtwo, Mega Lucario, Gigantamax Gengar, Pikachu, and Normal-type Tera Eevee. To compare regular Dynamax, run `/cobblemoncinematics test dynamax cobblemon:gengar`. The badge command uses a temporary Nether Star and `all` plays all seven scenes. The test commands bypass feature toggles. Mega Showdown supplies the transformation models and enables the corresponding automatic battle triggers.
 
 ## Building
 
