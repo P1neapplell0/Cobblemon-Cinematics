@@ -50,7 +50,7 @@ object BattleIntroController {
 
     @SubscribeEvent
     fun onScreenOpening(event: ScreenEvent.Opening) {
-        if (event.newScreen !is BattleGUI) return
+        if (event.newScreen !is BattleGUI || !ClientConfig.battleCinematics.get()) return
         val battle = CobblemonClient.battle ?: return
         if (!battle.isPvW && !ClientConfig.battleIntros.get()) return
         beginIntro(battle)

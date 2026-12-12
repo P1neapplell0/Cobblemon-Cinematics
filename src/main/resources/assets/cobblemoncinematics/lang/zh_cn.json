@@ -1,4 +1,9 @@
 {
+  "button.cobblemoncinematics.cinematics": "过场动画",
+  "button.cobblemoncinematics.camera": "战斗运镜",
+  "tooltip.cobblemoncinematics.cinematics": "控制对战开场和超级进化、极巨化等特殊机制的过场动画。",
+  "tooltip.cobblemoncinematics.camera": "开启后，镜头会自动环绕战场，跟随出战宝可梦调整视角。",
+  "tooltip.cobblemoncinematics.drag": "按住鼠标左键拖动两个按钮，松开后自动避让并保存位置。",
   "cinematic.cobblemoncinematics.test_ally": "队友 %s",
   "cinematic.cobblemoncinematics.test_opponent": "对手 %s",
   "cinematic.cobblemoncinematics.badge_obtained": "获得徽章",
@@ -21,7 +26,7 @@
   "key.cobblemoncinematics.toggle_battle_camera": "切换战斗镜头",
   "message.cobblemoncinematics.battle_camera.disabled": "战斗镜头已关闭",
   "message.cobblemoncinematics.battle_camera.enabled": "战斗镜头已开启",
-  "message.cobblemoncinematics.battle_camera.hint": "按[%s]以开关战斗运镜",
+  "message.cobblemoncinematics.battle_camera.hint": "按 [%s] 临时切换战斗运镜",
   "message.cobblemoncinematics.hall_of_fame.empty_party": "当前队伍中没有宝可梦，请先携带宝可梦或传入物种参数。",
   "screen.cobblemoncinematics.badge_cinematic": "获得徽章",
   "screen.cobblemoncinematics.hall_of_fame": "登入名人堂"

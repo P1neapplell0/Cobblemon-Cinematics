@@ -38,6 +38,14 @@ object ClientConfig {
         builder.push("general")
     }
 
+    val battleCinematics: ModConfigSpec.BooleanValue = builder
+        .comment("Allow battle introductions and Mega Showdown cinematics.")
+        .define("battleCinematics", true)
+
+    val battleButtonsX = builder.comment("Relative battle controls position. Set both axes to -1 for automatic placement.")
+        .defineInRange("battleButtonsX", -1.0, -1.0, 1.0)
+    val battleButtonsY = builder.defineInRange("battleButtonsY", -1.0, -1.0, 1.0)
+
     val pauseDuringCinematics: ModConfigSpec.BooleanValue = builder
         .comment("Pause the game world while a cinematic is playing when the active screen supports pausing.")
         .define("pauseDuringCinematics", true)
@@ -85,7 +93,7 @@ object ClientConfig {
         .define("attackFocus", true)
 
     val battleCameraHint: ModConfigSpec.BooleanValue = builder
-        .comment("Show the current battle-camera key binding near the bottom of the battle screen.")
+        .comment("Show the current key binding in the battle camera button tooltip.")
         .define("hint", true)
 
     init {

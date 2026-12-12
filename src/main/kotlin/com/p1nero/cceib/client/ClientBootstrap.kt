@@ -7,6 +7,7 @@ import com.p1nero.cceib.client.badge.BadgeCinematicManager
 import com.p1nero.cceib.client.badge.BadgeInventoryTracker
 import com.p1nero.cceib.client.battle.BattleCameraController
 import com.p1nero.cceib.client.battle.BattleIntroController
+import com.p1nero.cceib.client.battle.BattleSettingsButtons
 import com.p1nero.cceib.client.compat.megashowdown.MegaShowdownCompat
 import com.p1nero.cceib.client.halloffame.HallOfFameCinematicManager
 import com.p1nero.cceib.client.render.CinematicShaders
@@ -37,6 +38,7 @@ object ClientBootstrap {
         NeoForge.EVENT_BUS.register(BadgeCinematicManager)
         NeoForge.EVENT_BUS.register(BattleIntroController)
         NeoForge.EVENT_BUS.register(BattleCameraController)
+        NeoForge.EVENT_BUS.register(BattleSettingsButtons)
         NeoForge.EVENT_BUS.register(HallOfFameCinematicManager)
         MegaShowdownCompat.initialize()
     }

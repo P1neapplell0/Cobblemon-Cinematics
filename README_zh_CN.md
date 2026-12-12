@@ -10,7 +10,7 @@ Cobblemon Cinematics 是一个面向 Minecraft 1.21.1、NeoForge 和 Cobblemon 1
 - **双打战斗开场**：对方阵营存在两位训练家时，使用专用分栏布局同时显示两位 NPC 模型、名称和出战动画。
 - **训练师持球动画**：Cobblemon NPC 使用自身的 `send_out` 骨骼动画和精灵球物品挂点；其他训练师实体使用兼容回退动画。
 - **战斗镜头**：根据全部出战宝可梦的碰撞箱体型、当前 FOV 和屏幕宽高比自动构图，并在选择招式后依次聚焦攻击方和目标。
-- **动态运镜提示**：自动运镜工作时显示当前实际绑定的镜头开关键。
+- **对战快捷设置**：一级行动菜单下方可切换过场动画和战斗运镜。悬停后按住左上角十字拖动两个按钮，松开自动保存位置。进入招式等子菜单时隐藏。悬停在运镜按钮上可查看快捷键。
 - **过场音效**：复用 Cobblemon 与 Minecraft 的现有音效事件，为战斗开场、超级进化、极巨化、Z力量和太晶化提供音效，不额外打包宝可梦原游戏音频。
 - **相机避障**：优先选择附近视野更清楚的机位。空间不够时收近镜头，离开障碍后稍作停留再平滑拉远。只有画面中的宝可梦持续被遮挡时，才局部淡化直接挡住它们的少量方块。淡化可在 `battleOcclusion` 中关闭，相机仍会避障。
 - **徽章获得演出**：获得匹配物品时播放程序化金色背景、粒子、光环、真实物品模型和获得音效。
@@ -37,6 +37,8 @@ Badge Box、Cobblemon Pokemon Badges 和 Mega Showdown 均为可选。徽章物�
 
 | 配置项 | 默认值 | 作用 |
 | --- | --- | --- |
+| `general.battleCinematics` | `true` | 对战开场和 Mega Showdown 过场的总开关，保留各项独立设置 |
+| `general.battleButtonsX`、`general.battleButtonsY` | `-1.0` | 按钮组相对位置（0 至 1），均设为 -1 恢复自动布局 |
 | `general.pauseDuringCinematics` | `true` | 播放过场时在当前界面支持暂停的情况下暂停游戏世界 |
 | `battleIntro.trainerEnabled` | `true` | 启用训练师对战开场 |
 | `battleIntro.trainerNpcWhitelist` | `["*"]` | 允许播放训练师开场的 NPC 资源 ID；空列表或 `*` 表示允许全部 NPC |
@@ -46,7 +48,7 @@ Badge Box、Cobblemon Pokemon Badges 和 Mega Showdown 均为可选。徽章物�
 | `battleIntro.delayPokemonSounds` | `true` | 将出战与叫声音效延迟到开场结束 |
 | `battleCamera.enabled` | `true` | 启用动态战斗镜头 |
 | `battleCamera.attackFocus` | `true` | 选择行动后聚焦攻击方与目标 |
-| `battleCamera.hint` | `true` | 自动运镜时显示实际绑定的镜头开关键 |
+| `battleCamera.hint` | `true` | 在运镜按钮的悬停提示中显示当前快捷键 |
 | `battleOcclusion.enabled` | `true` | 允许淡化持续遮挡视线的方块，不影响相机避障 |
 | `battleOcclusion.floorMargin` | `0.5` | 宝可梦脚下以上多少格内的方块永不淡出 |
 | `megaShowdown.megaEvolution` | `true` | 启用可选的超级进化演出 |

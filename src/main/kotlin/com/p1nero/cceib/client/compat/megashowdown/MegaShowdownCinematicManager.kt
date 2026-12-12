@@ -65,6 +65,7 @@ object MegaShowdownCinematicManager {
     private var startedAt = 0L
 
     fun onBattleMessages(messages: List<Component>) {
+        if (!ClientConfig.battleCinematics.get()) return
         messages.forEach { message ->
             val contents = message.contents as? TranslatableContents ?: return@forEach
             val type = GimmickType.fromMessageKey(contents.key) ?: return@forEach

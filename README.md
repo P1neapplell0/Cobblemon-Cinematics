@@ -10,7 +10,7 @@ Cobblemon Cinematics is a client-side cinematic mod for Minecraft 1.21.1, NeoFor
 - **Double-battle intros**: When the opposing side contains two Trainers, both NPC models, names, and send-out animations are presented in a dedicated split layout.
 - **Trainer Poke Ball animation**: Cobblemon NPCs use their own `send_out` skeletal animation and Poke Ball item attachment. Other Trainer entities use a compatible fallback animation.
 - **Battle camera**: Frames all active Pokemon using their bounding-box size, the current FOV and display aspect ratio, then focuses on the attacker and target after a move is selected.
-- **Dynamic camera hint**: Shows the currently bound camera-toggle key during automatic camera operation.
+- **Battle controls**: Toggle cutscenes and camera movement below the main action menu. Hover and drag the upper-left cross to move both buttons. Release to save their position. Controls hide in submenus. Hover over Camera to see its key binding.
 - **Cinematic audio**: Reuses Cobblemon and Minecraft sound events for battle introductions, Mega Evolution, Dynamax, Z-Power, and Terastallization without bundling copyrighted Pokémon game audio.
 - **Camera collision**: Looks for a clearer nearby shot, pulls in when space is tight, and eases back out once clear. If a framed Pokemon stays obscured, only a few blocks directly in the way can fade. You can disable fading in `battleOcclusion` without disabling camera collision or shot selection.
 - **Badge acquisition cinematic**: Plays a procedural golden backdrop, particles, rings, the actual badge item model, and an acquisition sound when a matching item is obtained.
@@ -37,6 +37,8 @@ The client configuration is stored in `config/cobblemoncinematics-client.toml`.
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `general.battleCinematics` | `true` | Toggles battle intros and Mega Showdown cutscenes without changing their individual settings |
+| `general.battleButtonsX`, `general.battleButtonsY` | `-1.0` | Relative control position (0 to 1). Set both to -1 to restore automatic placement |
 | `general.pauseDuringCinematics` | `true` | Pauses the game world while a cinematic is playing when the active screen supports pausing |
 | `battleIntro.trainerEnabled` | `true` | Enables Trainer battle intros |
 | `battleIntro.trainerNpcWhitelist` | `["*"]` | NPC resource IDs allowed to play Trainer intros; empty or `*` allows all NPCs |
@@ -46,7 +48,7 @@ The client configuration is stored in `config/cobblemoncinematics-client.toml`.
 | `battleIntro.delayPokemonSounds` | `true` | Delays send-out and cry sounds until the intro finishes |
 | `battleCamera.enabled` | `true` | Enables the dynamic battle camera |
 | `battleCamera.attackFocus` | `true` | Focuses on the attacker and target after an action is selected |
-| `battleCamera.hint` | `true` | Shows the actual bound camera-toggle key during automatic camera operation |
+| `battleCamera.hint` | `true` | Shows the current key binding in the camera button tooltip |
 | `battleOcclusion.enabled` | `true` | Allows persistent blockers to fade without affecting camera collision |
 | `battleOcclusion.floorMargin` | `0.5` | Blocks above the Pokemon's feet that are never faded |
 | `megaShowdown.megaEvolution` | `true` | Enables the optional Mega Evolution presentation |

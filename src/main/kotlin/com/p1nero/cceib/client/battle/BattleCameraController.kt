@@ -4,8 +4,6 @@ import com.cobblemon.mod.common.client.CobblemonClient
 import com.cobblemon.mod.common.client.battle.ClientBattleSide
 import com.cobblemon.mod.common.client.gui.battle.BattleGUI
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
-import com.p1nero.cceib.client.ClientBootstrap
-import com.p1nero.cceib.client.render.ProceduralDraw
 import com.p1nero.cceib.config.ClientConfig
 import net.minecraft.client.CameraType
 import net.minecraft.client.Minecraft
@@ -18,7 +16,6 @@ import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
-import net.neoforged.bus.api.EventPriority
 import net.neoforged.bus.api.SubscribeEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.client.event.ViewportEvent
@@ -26,7 +23,6 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -41,7 +37,8 @@ object BattleCameraController {
     private const val SHOT_PUSH_DISTANCE = 0.55f
     private const val ENVIRONMENT_UPDATE_INTERVAL = 3
 
-    private var enabledByKey = true
+    private var temporaryEnabled: Boolean? = null
+    val enabled: Boolean get() = temporaryEnabled ?: ClientConfig.battleCamera.get()
     private var phase = CameraPhase.ORBIT
     private var phaseTicks = 0
     private var attackerEntity: PokemonEntity? = null
@@ -58,12 +55,19 @@ object BattleCameraController {
     private var environmentUpdateTicks = 0
     private var clearBaseChecks = 0
 
+    fun setEnabled(value: Boolean) {
+        temporaryEnabled = null
+        ClientConfig.battleCamera.set(value)
+        ClientConfig.SPEC.save()
+        if (!value) reset()
+    }
+
     fun toggle() {
-        enabledByKey = !enabledByKey
-        if (!enabledByKey) reset()
+        temporaryEnabled = !enabled
+        if (!enabled) reset()
         Minecraft.getInstance().player?.displayClientMessage(
             Component.translatable(
-                if (enabledByKey) "message.cobblemoncinematics.battle_camera.enabled"
+                if (enabled) "message.cobblemoncinematics.battle_camera.enabled"
                 else "message.cobblemoncinematics.battle_camera.disabled",
             ),
             true,
@@ -74,8 +78,7 @@ object BattleCameraController {
     fun onScreenOpening(event: ScreenEvent.Opening) {
         if (
             event.newScreen is BattleGUI &&
-            enabledByKey &&
-            ClientConfig.battleCamera.get() &&
+            enabled &&
             CobblemonClient.battle != null
         ) {
             ensureCinematicPerspective()
@@ -128,59 +131,6 @@ object BattleCameraController {
             event.pitch = transform.pitch
             event.roll = 0.0f
         }
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    fun onScreenRender(event: ScreenEvent.Render.Post) {
-        if (
-            event.screen !is BattleGUI ||
-            !ClientConfig.battleCameraHint.get() ||
-            !canToggle() ||
-            BattleIntroController.isPlaying()
-        ) {
-            return
-        }
-
-        val graphics = event.guiGraphics
-        val minecraft = Minecraft.getInstance()
-        val width = graphics.guiWidth()
-        val height = graphics.guiHeight()
-        val text = Component.translatable(
-            "message.cobblemoncinematics.battle_camera.hint",
-            ClientBootstrap.battleCameraKeyName(),
-        )
-        val textWidth = minecraft.font.width(text)
-        val centerX = width / 2
-        val y = height - max(28, height / 9)
-        val padding = 8
-
-        graphics.pose().pushPose()
-        graphics.pose().translate(0.0f, 0.0f, 760.0f)
-        graphics.fill(
-            centerX - textWidth / 2 - padding,
-            y - 5,
-            centerX + textWidth / 2 + padding,
-            y + 14,
-            0xB80A0D12.toInt(),
-        )
-        graphics.fill(
-            centerX - textWidth / 2 - padding,
-            y - 5,
-            centerX + textWidth / 2 + padding,
-            y - 3,
-            0xFFE9C94A.toInt(),
-        )
-        ProceduralDraw.drawCenteredScaledString(
-            graphics,
-            minecraft.font,
-            text,
-            centerX,
-            y,
-            0xFFFFFFFF.toInt(),
-            (width * 0.82f).roundToInt(),
-            1.0f,
-        )
-        graphics.pose().popPose()
     }
 
     @JvmStatic
@@ -498,13 +448,11 @@ object BattleCameraController {
         (Mth.atan2(to.z - from.z, to.x - from.x) * Mth.RAD_TO_DEG).toFloat() - 90.0f
 
     private fun isBattleCameraActive(): Boolean =
-        enabledByKey &&
-            canToggle()
+        enabled && canToggle()
 
     /** Only the active Cobblemon battle screen may consume the camera toggle key. */
     fun canToggle(): Boolean =
-        ClientConfig.battleCamera.get() &&
-            Minecraft.getInstance().screen is BattleGUI &&
+        Minecraft.getInstance().screen is BattleGUI &&
             CobblemonClient.battle != null
 
     private fun changePhase(next: CameraPhase) {

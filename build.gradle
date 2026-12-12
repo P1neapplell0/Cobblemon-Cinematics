@@ -196,4 +196,9 @@ tasks.register('checkBattleSightlines', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.p1nero.cceib.client.battle.BattleSightlinesSimulation'
 }
-tasks.named('check') { dependsOn 'checkBattleSightlines' }
+tasks.register('checkBattleButtonLayout', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.p1nero.cceib.client.battle.BattleButtonLayoutSimulation'
+}
+tasks.named('check') { dependsOn 'checkBattleSightlines', 'checkBattleButtonLayout' }
