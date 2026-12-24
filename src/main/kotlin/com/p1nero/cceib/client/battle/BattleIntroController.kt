@@ -33,8 +33,10 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.neoforged.bus.api.EventPriority
 import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.neoforge.client.event.RenderNameTagEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.client.event.sound.PlaySoundEvent
+import net.neoforged.neoforge.common.util.TriState
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.min
@@ -47,6 +49,12 @@ object BattleIntroController {
     private val delayedSounds = mutableListOf<SoundInstance>()
     private var active: Intro? = null
     private var lastBattleId: UUID? = null
+    private var lineupPortrait: LivingEntity? = null
+
+    @SubscribeEvent
+    fun onRenderNameTag(event: RenderNameTagEvent) {
+        if (event.entity === lineupPortrait) event.setCanRender(TriState.FALSE)
+    }
 
     @SubscribeEvent
     fun onScreenOpening(event: ScreenEvent.Opening) {
@@ -129,6 +137,10 @@ object BattleIntroController {
         if (active != null) finish()
     }
 
+    private fun visibleActors(actors: List<ClientBattleActor>): List<ClientBattleActor> =
+        // Asymmetric Battles extends ActorType at runtime. A placeholder has no trainer or portrait.
+        actors.filterNot { it.type.name == "DUMMY" }.distinctBy { it.uuid }
+
     private fun beginIntro(battle: ClientBattle, force: Boolean = false): Boolean {
         if (!force && battle.battleId == lastBattleId) return false
         lastBattleId = battle.battleId
@@ -136,8 +148,8 @@ object BattleIntroController {
         val isWild = battle.isPvW
         val playerId = Minecraft.getInstance().player?.uuid
         val playerSide = battle.sides.firstOrNull { side -> side.actors.any { it.uuid == playerId } } ?: battle.side1
-        val allyActors = playerSide.actors.distinctBy { it.uuid }
-        val opponentActors = battle.sides.firstOrNull { it !== playerSide }?.actors.orEmpty().distinctBy { it.uuid }
+        val allyActors = visibleActors(playerSide.actors)
+        val opponentActors = visibleActors(battle.sides.firstOrNull { it !== playerSide }?.actors.orEmpty())
         val opponents = if (isWild) findWildPokemon(opponentActors) else findTrainerPresentations(opponentActors)
         if (opponents.isEmpty()) return false
 
@@ -384,6 +396,7 @@ object BattleIntroController {
         val centerY = footY - entityHeight * 0.5f * scale / entityScale
         graphics.pose().pushPose()
         try {
+            lineupPortrait = entity
             graphics.pose().translate(centerX - width * 0.5f, centerY - height * 0.5f, zOffset)
             graphics.pose().scale(1f, 1f, 0.06f)
             withTrainerPose(entity, true, poseBeat, elapsed) {
@@ -392,6 +405,7 @@ object BattleIntroController {
                 )
             }
         } finally {
+            lineupPortrait = null
             graphics.pose().popPose()
         }
     }
